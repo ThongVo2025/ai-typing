@@ -383,6 +383,11 @@ class VoiceSession {
    * safety timeout if the renderer never answers.
    */
   private waitForTtsPlayback(): Promise<void> {
+    // Settle any prior wait first (possible if its TtsEnded was dropped, e.g. overlay
+    // reloading): otherwise the ORPHANED 30s timer would stay armed and later resolve
+    // THIS wait early — idle while audio still plays, Esc unregistered. Resolving the
+    // stale wait is harmless: its stopAndProcess is stale-gen and returns immediately.
+    this.resolveTtsPlayback();
     return new Promise<void>((resolve) => {
       this.ttsEndedResolve = resolve;
       this.ttsEndedTimer = setTimeout(() => this.resolveTtsPlayback(), TTS_PLAYBACK_TIMEOUT_MS);
