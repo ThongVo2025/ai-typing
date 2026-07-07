@@ -1,3 +1,4 @@
+import './bootstrap';
 import { app, dialog, session } from 'electron';
 import started from 'electron-squirrel-startup';
 import { initHotkeys, unregisterAll } from './hotkeys';
@@ -19,6 +20,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   initLogging();
+  // Squirrel convention: com.squirrel.<nupkgId=ai_typing>.<exeBaseName=ai-typing>
+  app.setAppUserModelId('com.squirrel.ai_typing.ai-typing');
 
   app.on('second-instance', () => {
     showSettings();

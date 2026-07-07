@@ -1,10 +1,11 @@
+import path from 'node:path';
 import { app, Menu, nativeImage, Tray } from 'electron';
 import { showSettings } from './windows';
 
 let tray: Tray | null = null;
 
-/** 16x16 BGRA microphone-ish dot so we don't need an asset file during dev. */
-function buildTrayImage(): Electron.NativeImage {
+/** 16x16 BGRA microphone-ish dot — fallback if assets/tray.png is missing. */
+function buildFallbackTrayImage(): Electron.NativeImage {
   const size = 16;
   const buf = Buffer.alloc(size * size * 4, 0);
   const cx = 7.5;
@@ -26,7 +27,11 @@ function buildTrayImage(): Electron.NativeImage {
 }
 
 export function createTray(options: { onTestOverlay: () => void }): Tray {
-  tray = new Tray(buildTrayImage());
+  // app.getAppPath() = project root in dev, asar root when packaged
+  // (forge.config.ts RUNTIME_ASSETS copies the pngs into the package;
+  // nativeImage.createFromPath reads from inside asar fine).
+  const trayIcon = nativeImage.createFromPath(path.join(app.getAppPath(), 'assets', 'tray.png'));
+  tray = new Tray(trayIcon.isEmpty() ? buildFallbackTrayImage() : trayIcon);
   tray.setToolTip('AI Typing — voice typing & English coach');
 
   const menu = Menu.buildFromTemplate([

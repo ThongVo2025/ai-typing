@@ -44,8 +44,12 @@ npm run typecheck  # tsc --noEmit
 ## Đóng gói
 
 ```sh
-npm run make       # tạo Setup.exe (Squirrel) trong out/make/squirrel.windows/
+npm run make
 ```
+
+- Bộ cài: `out\make\squirrel.windows\x64\AI Typing-1.0.0 Setup.exe` — cài vào
+  `%LocalAppData%\ai_typing`.
+- Bản portable (ZIP, không cần cài): `out\make\zip\win32\`.
 
 ## Kiến trúc (tóm tắt)
 

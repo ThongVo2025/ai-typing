@@ -4,8 +4,6 @@ import { createRequire } from 'node:module';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
-import { MakerDeb } from '@electron-forge/maker-deb';
-import { MakerRpm } from '@electron-forge/maker-rpm';
 import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-natives';
 import { VitePlugin } from '@electron-forge/plugin-vite';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
@@ -73,6 +71,10 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     icon: './assets/icon',
+    // Keeps the exe `ai-typing.exe` (no spaces) while productName ("AI Typing")
+    // drives the display name — required because Squirrel AUMIDs must not
+    // contain spaces (see app.setAppUserModelId in src/main/index.ts).
+    executableName: 'ai-typing',
   },
   // These ship prebuilt N-API binaries — never rebuild them (no local toolchain needed).
   rebuildConfig: {
@@ -110,10 +112,9 @@ const config: ForgeConfig = {
   makers: [
     new MakerSquirrel({
       setupIcon: './assets/icon.ico',
+      loadingGif: './assets/install-loading.gif',
     }),
-    new MakerZIP({}, ['darwin']),
-    new MakerRpm({}),
-    new MakerDeb({}),
+    new MakerZIP({}, ['win32']),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
