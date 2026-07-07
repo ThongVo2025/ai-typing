@@ -1,0 +1,70 @@
+import Anthropic from '@anthropic-ai/sdk';
+import type { KeyValidationResult } from '../shared/types';
+import { checkClaudeCodeAvailable } from './claude-code-processor';
+import { checkOpenAiEndpoint } from './openai-processor';
+import { getAnthropicKey, getAppSettings, getDeepgramKey, getOpenaiKey } from './settings';
+
+export async function validateKeys(): Promise<KeyValidationResult> {
+  const result: KeyValidationResult = {
+    deepgram: false,
+    anthropic: false,
+    claudeCode: false,
+    openai: false,
+    errors: [],
+  };
+  const settings = getAppSettings();
+  const provider = settings.correctionProvider;
+
+  result.claudeCode = await checkClaudeCodeAvailable();
+  if (!result.claudeCode && provider === 'claude-code') {
+    result.errors.push('Claude Code: không tìm thấy lệnh `claude` trên máy.');
+  }
+
+  if (settings.openaiBaseUrl.trim()) {
+    result.openai = await checkOpenAiEndpoint(settings.openaiBaseUrl, getOpenaiKey() ?? '');
+    if (!result.openai && provider === 'openai-compatible') {
+      result.errors.push('API tùy chỉnh: không gọi được endpoint /models (kiểm tra Base URL và key).');
+    }
+  } else if (provider === 'openai-compatible') {
+    result.errors.push('API tùy chỉnh: chưa nhập Base URL.');
+  }
+
+  const deepgramKey = getDeepgramKey();
+  if (!deepgramKey) {
+    result.errors.push('Deepgram: chưa có key nào được lưu.');
+  } else {
+    try {
+      const res = await fetch('https://api.deepgram.com/v1/projects', {
+        headers: { Authorization: `Token ${deepgramKey}` },
+      });
+      if (res.ok) {
+        result.deepgram = true;
+      } else {
+        result.errors.push(`Deepgram: key bị từ chối (HTTP ${res.status}).`);
+      }
+    } catch (err) {
+      result.errors.push(`Deepgram: không gọi được API — ${(err as Error).message}`);
+    }
+  }
+
+  const anthropicKey = getAnthropicKey();
+  if (!anthropicKey) {
+    if (provider === 'anthropic-api') {
+      result.errors.push('Anthropic: chưa có key nào được lưu.');
+    }
+  } else {
+    try {
+      const client = new Anthropic({ apiKey: anthropicKey });
+      await client.models.retrieve('claude-opus-4-8');
+      result.anthropic = true;
+    } catch (err) {
+      if (err instanceof Anthropic.AuthenticationError) {
+        result.errors.push('Anthropic: key không hợp lệ.');
+      } else {
+        result.errors.push(`Anthropic: lỗi khi kiểm tra — ${(err as Error).message}`);
+      }
+    }
+  }
+
+  return result;
+}

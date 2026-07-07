@@ -1,0 +1,88 @@
+import { safeStorage } from 'electron';
+import Store from 'electron-store';
+import type { AppSettings, PublicSettings, SettingsUpdate } from '../shared/types';
+
+interface StoreSchema extends AppSettings {
+  /** safeStorage-encrypted, base64 — never stored or sent in plaintext */
+  deepgramKeyEnc?: string;
+  anthropicKeyEnc?: string;
+  openaiKeyEnc?: string;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  hotkey: 'Control+Alt+Space',
+  insertMode: 'corrected-english',
+  ttsEnabled: true,
+  ttsVoice: 'aura-2-thalia-en',
+  insertionStrategy: 'clipboard-paste',
+  correctionProvider: 'claude-code',
+  claudeCodeModel: 'haiku',
+  openaiBaseUrl: '',
+  openaiModel: '',
+  toastDurationMs: 12_000,
+};
+
+const store = new Store<StoreSchema>({ defaults: { ...DEFAULT_SETTINGS } });
+
+function encrypt(plain: string): string {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('safeStorage encryption is not available on this system');
+  }
+  return safeStorage.encryptString(plain).toString('base64');
+}
+
+function decrypt(enc: string | undefined): string | undefined {
+  if (!enc) return undefined;
+  try {
+    return safeStorage.decryptString(Buffer.from(enc, 'base64'));
+  } catch {
+    return undefined;
+  }
+}
+
+export function getAppSettings(): AppSettings {
+  return {
+    hotkey: store.get('hotkey'),
+    insertMode: store.get('insertMode'),
+    ttsEnabled: store.get('ttsEnabled'),
+    ttsVoice: store.get('ttsVoice'),
+    insertionStrategy: store.get('insertionStrategy'),
+    correctionProvider: store.get('correctionProvider', 'claude-code'),
+    claudeCodeModel: store.get('claudeCodeModel', 'haiku'),
+    openaiBaseUrl: store.get('openaiBaseUrl', ''),
+    openaiModel: store.get('openaiModel', ''),
+    toastDurationMs: store.get('toastDurationMs', 12_000),
+    micDeviceId: store.get('micDeviceId'),
+  };
+}
+
+export function getPublicSettings(): PublicSettings {
+  return {
+    ...getAppSettings(),
+    hasDeepgramKey: Boolean(store.get('deepgramKeyEnc')),
+    hasAnthropicKey: Boolean(store.get('anthropicKeyEnc')),
+    hasOpenaiKey: Boolean(store.get('openaiKeyEnc')),
+  };
+}
+
+export function applySettingsUpdate(update: SettingsUpdate): void {
+  const { deepgramKey, anthropicKey, openaiKey, ...rest } = update;
+  for (const [key, value] of Object.entries(rest)) {
+    if (value !== undefined) store.set(key as keyof AppSettings, value);
+  }
+  if (deepgramKey) store.set('deepgramKeyEnc', encrypt(deepgramKey));
+  if (anthropicKey) store.set('anthropicKeyEnc', encrypt(anthropicKey));
+  if (openaiKey) store.set('openaiKeyEnc', encrypt(openaiKey));
+}
+
+export function getDeepgramKey(): string | undefined {
+  return decrypt(store.get('deepgramKeyEnc'));
+}
+
+export function getAnthropicKey(): string | undefined {
+  return decrypt(store.get('anthropicKeyEnc'));
+}
+
+export function getOpenaiKey(): string | undefined {
+  return decrypt(store.get('openaiKeyEnc'));
+}

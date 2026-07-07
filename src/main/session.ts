@@ -1,0 +1,333 @@
+import { shell } from 'electron';
+import { IPC } from '../shared/ipc-channels';
+import type { CorrectionResult, SessionStateName } from '../shared/types';
+import { correctTranscriptViaClaudeCode } from './claude-code-processor';
+import { correctTranscript } from './claude-processor';
+import { setEscapeActive } from './hotkeys';
+import { insertText } from './inserter';
+import { appendLogEntry } from './learning-log';
+import { correctTranscriptViaOpenAI } from './openai-processor';
+import { getAnthropicKey, getAppSettings, getDeepgramKey, getOpenaiKey } from './settings';
+import { SttSession, type SttCallbacks } from './stt-deepgram';
+import { synthesize } from './tts-deepgram';
+import { getOverlayWindow, hideOverlay, showOverlay } from './windows';
+
+function ts(): string {
+  return new Date().toISOString().slice(11, 23);
+}
+
+const ERROR_OVERLAY_MS = 3500;
+/** Two hotkey events closer than this are treated as one press (anxious double-tap). */
+const TOGGLE_DEBOUNCE_MS = 350;
+/** Cap for audio buffered while the Deepgram socket is still connecting (~15s at 100ms/frame). */
+const MAX_PENDING_CHUNKS = 150;
+/** A forgotten open mic is a privacy and cost hazard — auto-cancel long recordings. */
+const RECORDING_MAX_MS = 90_000;
+
+class VoiceSession {
+  private state: SessionStateName = 'idle';
+  private stt: SttSession | null = null;
+  /** Increments on every start/cancel so stale async work can detect it's been superseded. */
+  private generation = 0;
+  private hideTimer: NodeJS.Timeout | null = null;
+  private sttStartedAt = 0;
+  private lastToggleAt = 0;
+  /** Mic starts before the Deepgram socket is open — frames wait here, so no words are lost. */
+  private pendingChunks: ArrayBuffer[] = [];
+  private recordingLimitTimer: NodeJS.Timeout | null = null;
+
+  /** Hotkey pressed: start when idle, stop-and-process when recording, feedback while busy. */
+  toggle(): void {
+    const now = Date.now();
+    if (now - this.lastToggleAt < TOGGLE_DEBOUNCE_MS) return;
+    this.lastToggleAt = now;
+
+    if (this.state === 'idle' || this.state === 'error') {
+      void this.start();
+    } else if (this.state === 'recording' || this.state === 'connecting') {
+      void this.stopAndProcess();
+    } else {
+      // finalizing/correcting/inserting/speaking — never ignore the user silently:
+      // surface what's happening and how to bail out.
+      showOverlay();
+      this.send(IPC.SessionState, {
+        state: this.state,
+        message: 'Đang xử lý câu trước — bấm Esc để hủy',
+      });
+    }
+  }
+
+  /** Esc pressed while a session is active. */
+  cancel(): void {
+    if (this.state === 'idle') return;
+    this.generation++;
+    this.clearRecordingLimit();
+    this.stt?.abort();
+    this.stt = null;
+    this.pendingChunks = [];
+    this.send(IPC.MicStop);
+    this.setState('idle');
+    hideOverlay();
+  }
+
+  onAudioChunk(chunk: ArrayBuffer): void {
+    if (this.stt) {
+      this.stt.sendChunk(chunk);
+    } else if (this.state === 'connecting' && this.pendingChunks.length < MAX_PENDING_CHUNKS) {
+      this.pendingChunks.push(chunk);
+    }
+  }
+
+  /** Mouse over the toast pauses auto-hide; leaving gives a short grace period. */
+  onToastHover(hovering: boolean): void {
+    if (hovering) {
+      this.clearHideTimer();
+    } else if (this.state === 'idle') {
+      this.scheduleHide(this.generation, 4000);
+    }
+  }
+
+  onToastDismiss(): void {
+    this.clearHideTimer();
+    if (this.state === 'idle') hideOverlay();
+  }
+
+  private async start(): Promise<void> {
+    const gen = ++this.generation;
+    this.clearHideTimer();
+
+    const deepgramKey = getDeepgramKey();
+    const provider = getAppSettings().correctionProvider;
+    const missingProviderConfig =
+      (provider === 'anthropic-api' && !getAnthropicKey()) ||
+      (provider === 'openai-compatible' && !getAppSettings().openaiBaseUrl.trim());
+    if (!deepgramKey || missingProviderConfig) {
+      showOverlay();
+      this.setState(
+        'error',
+        !deepgramKey
+          ? 'Chưa có Deepgram API key — mở Cài đặt từ khay hệ thống'
+          : provider === 'anthropic-api'
+            ? 'Chưa có Anthropic API key — mở Cài đặt từ khay hệ thống'
+            : 'Chưa cấu hình API tùy chỉnh — mở Cài đặt từ khay hệ thống',
+      );
+      this.scheduleIdle(gen, ERROR_OVERLAY_MS);
+      return;
+    }
+
+    showOverlay();
+    this.setState('connecting');
+    // Audible cue from the MAIN process — independent of the overlay renderer's
+    // audio stack, so the user always gets feedback that the hotkey registered.
+    shell.beep();
+    // Start the mic NOW and buffer frames — words spoken while the Deepgram
+    // socket is still connecting must not be lost.
+    this.pendingChunks = [];
+    this.send(IPC.MicStart);
+
+    const callbacks: SttCallbacks = {
+      onInterim: (transcript, isFinal) => {
+        if (gen === this.generation) this.send(IPC.SttInterim, { transcript, isFinal });
+      },
+      onError: (error) => {
+        if (gen !== this.generation) return;
+        this.stt = null;
+        this.send(IPC.MicStop);
+        this.fail(gen, `Lỗi nhận dạng giọng nói: ${error.message}`);
+      },
+    };
+
+    try {
+      const stt = await SttSession.start(deepgramKey, callbacks);
+      if (gen !== this.generation) {
+        stt.abort();
+        return;
+      }
+      this.stt = stt;
+      this.sttStartedAt = Date.now();
+      // Flush audio captured while the socket was connecting.
+      for (const chunk of this.pendingChunks) stt.sendChunk(chunk);
+      this.pendingChunks = [];
+      this.setState('recording');
+      this.recordingLimitTimer = setTimeout(() => {
+        if (gen !== this.generation || this.state !== 'recording') return;
+        this.stt?.abort();
+        this.stt = null;
+        this.send(IPC.MicStop);
+        this.setState('error', 'Ghi âm quá 90 giây — đã tự dừng để bảo vệ mic');
+        this.scheduleIdle(gen, ERROR_OVERLAY_MS);
+      }, RECORDING_MAX_MS);
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.fail(gen, `Không kết nối được Deepgram: ${(err as Error).message}`);
+    }
+  }
+
+  private async stopAndProcess(): Promise<void> {
+    const gen = this.generation;
+    const stt = this.stt;
+    if (!stt) {
+      // Still connecting — treat as cancel.
+      this.cancel();
+      return;
+    }
+    this.stt = null;
+    this.clearRecordingLimit();
+
+    const totalStart = Date.now();
+    this.setState('finalizing');
+    this.send(IPC.MicStop);
+
+    let transcript = '';
+    try {
+      transcript = await stt.finish();
+    } catch (err) {
+      this.fail(gen, `Lỗi khi chốt câu: ${(err as Error).message}`);
+      return;
+    }
+    if (gen !== this.generation) return;
+
+    const sttMs = Date.now() - this.sttStartedAt;
+
+    if (!transcript) {
+      this.fail(gen, 'Không nghe được gì — thử lại nhé');
+      return;
+    }
+
+    const settings = getAppSettings();
+
+    this.setState('correcting', 'Đang sửa câu… (Esc để hủy)');
+    const claudeStart = Date.now();
+    let correction: CorrectionResult;
+    try {
+      if (settings.correctionProvider === 'claude-code') {
+        correction = await correctTranscriptViaClaudeCode(transcript, settings.claudeCodeModel);
+      } else if (settings.correctionProvider === 'openai-compatible') {
+        correction = await correctTranscriptViaOpenAI(
+          settings.openaiBaseUrl,
+          getOpenaiKey() ?? '',
+          settings.openaiModel,
+          transcript,
+        );
+      } else {
+        const anthropicKey = getAnthropicKey();
+        if (!anthropicKey) {
+          this.fail(gen, 'Chưa có Anthropic API key');
+          return;
+        }
+        correction = await correctTranscript(anthropicKey, transcript);
+      }
+    } catch (err) {
+      this.fail(gen, `Lỗi sửa câu: ${(err as Error).message}`);
+      return;
+    }
+    if (gen !== this.generation) return;
+    const claudeMs = Date.now() - claudeStart;
+
+    const toInsert =
+      settings.insertMode === 'corrected-english'
+        ? correction.corrected_english
+        : correction.vietnamese_translation;
+
+    this.setState('inserting');
+    const pasted = await insertText(toInsert, settings.insertionStrategy);
+    if (gen !== this.generation) return;
+
+    this.send(IPC.ResultToast, {
+      correctedEnglish: correction.corrected_english,
+      errors: correction.errors,
+      inserted: settings.insertMode,
+      insertFailed: !pasted,
+      durationMs: settings.toastDurationMs,
+    });
+
+    appendLogEntry({
+      ts: new Date().toISOString(),
+      raw_transcript: transcript,
+      corrected_english: correction.corrected_english,
+      errors: correction.errors,
+      vietnamese_translation: correction.vietnamese_translation,
+      insert_mode: settings.insertMode,
+      latency_ms: { stt: sttMs, claude: claudeMs, total: Date.now() - totalStart },
+    });
+
+    // TTS is best-effort: failures must not block the loop.
+    if (settings.ttsEnabled && correction.corrected_english) {
+      this.setState('speaking');
+      try {
+        const deepgramKey = getDeepgramKey();
+        if (deepgramKey) {
+          const wav = await synthesize(deepgramKey, correction.corrected_english, settings.ttsVoice);
+          if (gen === this.generation) {
+            this.send(
+              IPC.TtsPlay,
+              wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength),
+            );
+          }
+        }
+      } catch (err) {
+        console.error('[tts] synthesis failed:', err);
+      }
+    }
+    if (gen !== this.generation) return;
+
+    this.setState('idle');
+    this.scheduleHide(gen, settings.toastDurationMs + 500);
+  }
+
+  private fail(gen: number, message: string): void {
+    if (gen !== this.generation) return;
+    this.send(IPC.MicStop); // no-op if the mic isn't running
+    this.setState('error', message);
+    this.scheduleIdle(gen, ERROR_OVERLAY_MS);
+  }
+
+  private scheduleIdle(gen: number, ms: number): void {
+    this.clearHideTimer();
+    this.hideTimer = setTimeout(() => {
+      if (gen !== this.generation) return;
+      this.setState('idle');
+      hideOverlay();
+    }, ms);
+  }
+
+  private scheduleHide(gen: number, ms: number): void {
+    this.clearHideTimer();
+    this.hideTimer = setTimeout(() => {
+      if (gen !== this.generation) return;
+      hideOverlay();
+    }, ms);
+  }
+
+  private clearHideTimer(): void {
+    if (this.hideTimer) {
+      clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
+  }
+
+  private clearRecordingLimit(): void {
+    if (this.recordingLimitTimer) {
+      clearTimeout(this.recordingLimitTimer);
+      this.recordingLimitTimer = null;
+    }
+  }
+
+  private setState(state: SessionStateName, message?: string): void {
+    console.log(`[session] ${ts()} state -> ${state}${message ? ` (${message})` : ''}`);
+    this.state = state;
+    // Esc is a global shortcut only while a session is in flight.
+    setEscapeActive(state !== 'idle' && state !== 'error');
+    this.send(IPC.SessionState, { state, message });
+  }
+
+  private send(channel: string, payload?: unknown): void {
+    const win = getOverlayWindow();
+    if (win.webContents.isLoading()) {
+      console.log(`[session] ${ts()} WARN overlay still loading, message may drop: ${channel}`);
+    }
+    if (!win.isDestroyed()) win.webContents.send(channel, payload);
+  }
+}
+
+export const voiceSession = new VoiceSession();

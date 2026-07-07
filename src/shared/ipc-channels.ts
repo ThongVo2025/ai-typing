@@ -1,0 +1,25 @@
+// Single source of truth for every IPC channel name.
+export const IPC = {
+  // Renderer -> Main (fire-and-forget)
+  AudioChunk: 'audio:chunk',
+  OverlayReady: 'overlay:ready',
+  ToastHover: 'overlay:toast-hover',
+  ToastDismiss: 'overlay:toast-dismiss',
+
+  // Renderer -> Main (invoke/handle)
+  SettingsGet: 'settings:get',
+  SettingsSet: 'settings:set',
+  KeysValidate: 'keys:validate',
+  HotkeyApply: 'hotkey:apply',
+  LogOpenFolder: 'log:open-folder',
+
+  // Main -> Renderer
+  SessionState: 'session:state',
+  SttInterim: 'stt:interim',
+  ResultToast: 'result:toast',
+  TtsPlay: 'tts:play',
+  MicStart: 'mic:start',
+  MicStop: 'mic:stop',
+} as const;
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC];
