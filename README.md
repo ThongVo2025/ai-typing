@@ -16,11 +16,17 @@ Bấm phím tắt trong **bất kỳ app nào** (chat, email, tài liệu…), n
 | Hủy giữa chừng | `Esc` (chỉ bị app bắt khi đang có phiên hoạt động) |
 | Mở Cài đặt | Double-click icon ở khay hệ thống |
 
+> App tự khởi động cùng Windows (mặc định bật) — tắt được trong Cài đặt.
+
 > Dùng **double-tap Ctrl** khi đang gõ với Unikey/EVKey — bộ gõ tiếng Việt can thiệp
 > tổ hợp Ctrl+Alt+phím (nuốt/tiêm sự kiện modifier) nên tổ hợp có thể trượt, còn phím
 > Ctrl đơn lẻ luôn đi qua nguyên vẹn. Ghi âm tự hủy sau 90 giây nếu quên dừng.
 
 ## Yêu cầu & cài đặt lần đầu
+
+Lần đầu mở app, **wizard chào mừng** sẽ dẫn dắt qua từng bước: dán Deepgram key →
+chọn bộ sửa câu → test mic → học phím tắt → xong. Phần dưới đây là hướng dẫn thủ công
+để tham khảo (dùng khi cần đổi lại cấu hình từ Cài đặt).
 
 1. **Deepgram API key** (nhận dạng giọng nói + đọc câu): đăng ký miễn phí tại
    [console.deepgram.com/signup](https://console.deepgram.com/signup) (tặng $200 credit, không cần thẻ)
@@ -51,6 +57,12 @@ npm run make
   `%LocalAppData%\ai_typing`.
 - Bản portable (ZIP, không cần cài): `out\make\zip\win32\`.
 
+## Khắc phục sự cố
+
+- Log của app: `%AppData%\ai-typing\logs\main.log` (tự xoay vòng, giữ `main.old.log`).
+- Nhật ký học tập không đổi: `%APPDATA%/ai-typing/learning-log.jsonl`.
+- Nếu cài đặt (Setup.exe) lỗi, xem `%LocalAppData%\SquirrelTemp\SquirrelSetup.log`.
+
 ## Kiến trúc (tóm tắt)
 
 - **Hotkey 3 lớp** (`src/main/hotkeys.ts`): (1) `globalShortcut` (RegisterHotKey — nuốt được
@@ -63,11 +75,20 @@ npm run make
   Deepgram live WS (`stt-deepgram.ts`) → Claude (`claude-code-processor.ts` /
   `claude-processor.ts`) → chèn text (`inserter/` — clipboard-swap + Win32 `SendInput`
   qua koffi, fallback PowerShell SendKeys) → TTS (`tts-deepgram.ts`) → JSONL log.
+- **Warm Deepgram socket** (`src/main/stt-warm.ts`): giữ sẵn 1 kết nối WS bằng KeepAlive
+  giữa các phiên nói, để bấm phím tắt là nghe ngay chứ không phải chờ bắt tay TLS/WS mỗi lần.
+- **TTS song song với chèn text**: đọc lại câu (Aura-2) được tổng hợp cùng lúc với lúc chèn
+  text vào con trỏ, thay vì chờ chèn xong mới bắt đầu — giảm thời gian tới lúc nghe được.
+- **Session watchdog** (`session.ts`): timer canh mỗi state, force-cancel nếu kẹt quá lâu ở
+  một bước (connecting/recording/...) — chống treo phiên vô thời hạn.
+- **Wizard first-run** (`src/renderer/wizard/`): 5 bước dẫn dắt cài đặt lần đầu (key → bộ sửa
+  câu → test mic → phím tắt → xong), chạy độc lập với Settings renderer.
 - **Overlay renderer** (`src/renderer/overlay/`): cửa sổ luôn-trên-cùng, không bao giờ
   cướp focus (`focusable:false` + `showInactive()`); thu mic bằng AudioWorklet
   (Float32 → Int16 PCM 16 kHz) đẩy qua IPC; phát TTS.
 - **Settings renderer** (`src/renderer/settings/`): key (mã hóa bằng `safeStorage`),
-  provider, hotkey, chế độ chèn, TTS.
+  provider, hotkey, chế độ chèn, TTS — giọng đọc mặc định `aura-2-odysseus-en` (đổi được
+  trong Cài đặt).
 - API key **không bao giờ** vào renderer; toàn bộ IPC khai báo trong `src/shared/ipc-channels.ts`.
 
 ## Lưu ý đã biết
@@ -84,3 +105,5 @@ npm run make
 - Nếu chèn thất bại, kết quả được **giữ trong clipboard** để bạn tự dán (Ctrl+V).
 - Nhật ký học tập: `%APPDATA%/ai-typing/learning-log.jsonl` (mở nhanh từ Cài đặt) —
   nguồn dữ liệu cho tính năng ôn tập cá nhân hóa (giai đoạn 2).
+- Bản portable (ZIP) **không hỗ trợ** tự khởi động cùng Windows (không có `Update.exe` của
+  Squirrel để trỏ tới) — cần dùng bản cài `Setup.exe` nếu muốn tính năng này.
