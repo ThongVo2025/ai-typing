@@ -49,6 +49,10 @@ export function SettingsApp(): React.JSX.Element {
   };
 
   const save = async () => {
+    // Clear any previous hotkey error up front — reverting the recorder to the
+    // saved value skips the applyHotkey branch, and the stale error would
+    // otherwise stick around forever.
+    setHotkeyError('');
     // Apply the hotkey FIRST: if it fails to register, bail out before
     // touching the store so a bad hotkey never leaves settings half-saved.
     if (hotkey !== settings.hotkey) {
@@ -57,7 +61,6 @@ export function SettingsApp(): React.JSX.Element {
         setHotkeyError(res.reason ?? 'Không đăng ký được phím tắt này.');
         return; // nothing persisted
       }
-      setHotkeyError('');
     }
     await window.settingsApi.setSettings({
       insertMode: settings.insertMode,

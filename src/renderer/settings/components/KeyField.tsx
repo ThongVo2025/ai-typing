@@ -42,6 +42,10 @@ export function KeyField({
   const requestId = useRef(0);
 
   useEffect(() => {
+    // cancelled guards the unmount case (clearTimeout only stops requests that
+    // haven't FIRED yet — an in-flight invoke would still setState after
+    // unmount); requestId guards out-of-order responses between keystrokes.
+    let cancelled = false;
     const id = ++requestId.current;
     const trimmed = value.trim();
     if (!trimmed) {
@@ -55,17 +59,20 @@ export function KeyField({
       window.settingsApi
         .validateKeyValue({ kind, value: trimmed })
         .then((res) => {
-          if (id !== requestId.current) return; // stale — superseded by a newer keystroke
+          if (cancelled || id !== requestId.current) return; // stale — superseded or unmounted
           setStatus(res.ok ? 'ok' : 'bad');
           setReason(res.ok ? undefined : res.reason);
         })
         .catch((err) => {
-          if (id !== requestId.current) return;
+          if (cancelled || id !== requestId.current) return;
           setStatus('bad');
           setReason(err instanceof Error ? err.message : undefined);
         });
     }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [value, kind]);
 
   return (
