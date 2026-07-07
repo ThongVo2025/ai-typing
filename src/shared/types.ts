@@ -122,6 +122,14 @@ export interface AppInfo {
   version: string;
 }
 
+/** Which physical path triggered the hotkey — see src/main/hotkeys.ts. */
+export type HotkeyFireVia = 'accelerator' | 'double-ctrl';
+
+/** Sent main -> wizard while hotkey test mode is on (see IPC.HotkeyFired). */
+export interface HotkeyFiredPayload {
+  via: HotkeyFireVia;
+}
+
 export interface LogEntry {
   ts: string;
   raw_transcript: string;
@@ -170,4 +178,10 @@ export interface SettingsApi {
   getAppInfo(): Promise<AppInfo>;
   /** Synthesize a short sample with the given voice id; returns a WAV ArrayBuffer. */
   ttsPreview(req: { voice: string }): Promise<ArrayBuffer>;
+  /** Wizard step 4 only: while on, hotkey fires route to the wizard instead of the session. */
+  hotkeyTestMode(on: boolean): Promise<void>;
+  /** Wizard step 4 only: fires while hotkeyTestMode(true) is active. */
+  onHotkeyFired(cb: (payload: HotkeyFiredPayload) => void): () => void;
+  /** Wizard step 5 "Hoàn tất": marks onboarding done, shows the tray balloon, closes the wizard. */
+  wizardComplete(): Promise<void>;
 }

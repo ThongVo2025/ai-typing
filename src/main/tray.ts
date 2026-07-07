@@ -49,3 +49,12 @@ export function createTray(options: { onTestOverlay: () => void }): Tray {
   tray.on('double-click', () => showSettings());
   return tray;
 }
+
+/** Wizard step 5 "Hoàn tất" — a friendly nudge now that the tray icon is the only UI left. */
+export function showReadyBalloon(): void {
+  if (!tray) return; // createTray() runs before showWizard() in index.ts, but stay defensive
+  tray.displayBalloon({
+    title: 'AI Typing',
+    content: 'AI Typing đã sẵn sàng — gõ nhanh Ctrl 2 lần để bắt đầu nói',
+  });
+}

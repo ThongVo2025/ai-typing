@@ -7,6 +7,8 @@ interface StoreSchema extends AppSettings {
   deepgramKeyEnc?: string;
   anthropicKeyEnc?: string;
   openaiKeyEnc?: string;
+  /** First-run wizard gate — see isOnboardingCompleted/migrateOnboardingFlag below. */
+  onboardingCompleted?: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -94,4 +96,24 @@ export function getAnthropicKey(): string | undefined {
 
 export function getOpenaiKey(): string | undefined {
   return decrypt(store.get('openaiKeyEnc'));
+}
+
+export function isOnboardingCompleted(): boolean {
+  return Boolean(store.get('onboardingCompleted'));
+}
+
+export function setOnboardingCompleted(): void {
+  store.set('onboardingCompleted', true);
+}
+
+/**
+ * Existing users (already have a Deepgram key from before this wizard existed)
+ * must never see the wizard — only run once, only when the flag has never been
+ * set at all (a fresh install has neither the flag nor a key, and correctly
+ * falls through to showing the wizard).
+ */
+export function migrateOnboardingFlag(): void {
+  if (!store.has('onboardingCompleted') && store.get('deepgramKeyEnc')) {
+    store.set('onboardingCompleted', true);
+  }
 }

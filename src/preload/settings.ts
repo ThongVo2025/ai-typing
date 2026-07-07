@@ -1,6 +1,17 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { KeyValueValidationRequest, SettingsApi, SettingsUpdate } from '../shared/types';
+import type {
+  HotkeyFiredPayload,
+  KeyValueValidationRequest,
+  SettingsApi,
+  SettingsUpdate,
+} from '../shared/types';
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_e: IpcRendererEvent, payload: T) => cb(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 const api: SettingsApi = {
   getSettings: () => ipcRenderer.invoke(IPC.SettingsGet),
@@ -12,6 +23,9 @@ const api: SettingsApi = {
   openLogFolder: () => ipcRenderer.invoke(IPC.LogOpenFolder),
   getAppInfo: () => ipcRenderer.invoke(IPC.AppGetInfo),
   ttsPreview: (req: { voice: string }) => ipcRenderer.invoke(IPC.TtsPreview, req),
+  hotkeyTestMode: (on: boolean) => ipcRenderer.invoke(IPC.HotkeyTestMode, on),
+  onHotkeyFired: (cb) => subscribe<HotkeyFiredPayload>(IPC.HotkeyFired, cb),
+  wizardComplete: () => ipcRenderer.invoke(IPC.WizardComplete),
 };
 
 contextBridge.exposeInMainWorld('settingsApi', api);

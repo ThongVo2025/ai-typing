@@ -1,16 +1,19 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
 import { getForegroundWindowRect } from './focused-display';
+import { setHotkeyTestMode } from './ipc';
 import log from './logger';
 
 const wlog = log.scope('windows');
 const overlayRendererLog = log.scope('overlay-renderer');
 const settingsRendererLog = log.scope('settings-renderer');
+const wizardRendererLog = log.scope('wizard-renderer');
 
 let overlayWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let wizardWindow: BrowserWindow | null = null;
 
-function loadRenderer(win: BrowserWindow, page: 'overlay' | 'settings'): void {
+function loadRenderer(win: BrowserWindow, page: 'overlay' | 'settings' | 'wizard'): void {
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     win.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/src/renderer/${page}/index.html`);
   } else {
@@ -137,4 +140,64 @@ export function showSettings(): void {
   const win = getSettingsWindow();
   win.show();
   win.focus();
+}
+
+/**
+ * Returns the wizard window only if it's currently open — used by the hotkey
+ * test-mode routing (src/main/index.ts) which must silently no-op if the
+ * wizard isn't showing, rather than creating one just to send it an event.
+ */
+export function getWizardWindow(): BrowserWindow | null {
+  return wizardWindow && !wizardWindow.isDestroyed() ? wizardWindow : null;
+}
+
+function createWizardWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 560,
+    height: 680,
+    resizable: false,
+    maximizable: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      // Shares the settings preload — the wizard only needs settingsApi, no new preload bundle.
+      preload: path.join(__dirname, 'settings.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.on('closed', () => {
+    wizardWindow = null;
+    // Safety net for the hotkey-test flag (self-review item b): if the window is torn
+    // down while on step 4 — Alt+F4, the OS close button, or wizardComplete()'s
+    // closeWizard() below — the renderer's own unmount cleanup may never run because
+    // the webContents is destroyed outright. Clearing here guarantees the flag can
+    // never stay ON for the rest of the app's life, no matter how the window died.
+    setHotkeyTestMode(false);
+  });
+  // Surface renderer console in the main log, same as overlay/settings.
+  win.webContents.on('console-message', (event) => {
+    switch (event.level) {
+      case 'warning':
+        wizardRendererLog.warn(event.message);
+        break;
+      case 'error':
+        wizardRendererLog.error(event.message);
+        break;
+      default:
+        wizardRendererLog.info(event.message);
+    }
+  });
+  loadRenderer(win, 'wizard');
+  wizardWindow = win;
+  return win;
+}
+
+export function showWizard(): void {
+  const win = getWizardWindow() ?? createWizardWindow();
+  win.show();
+  win.focus();
+}
+
+export function closeWizard(): void {
+  wizardWindow?.close();
 }

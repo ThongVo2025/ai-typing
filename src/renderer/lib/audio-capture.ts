@@ -48,6 +48,8 @@ export class AudioCapture {
   async start(
     onChunk: (chunk: ArrayBuffer) => void,
     onLevel?: (rms: number) => void,
+    /** Specific input device (MicPicker's deviceId); omitted/'' = system default. */
+    deviceId?: string,
   ): Promise<void> {
     if (this.context) return; // already running
 
@@ -57,6 +59,7 @@ export class AudioCapture {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       },
     });
 

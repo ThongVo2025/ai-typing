@@ -6,13 +6,30 @@ import { applyAutoLaunch } from './auto-launch';
 import { applyHotkey } from './hotkeys';
 import { openLogFolder } from './learning-log';
 import { voiceSession } from './session';
-import { applySettingsUpdate, getDeepgramKey, getPublicSettings } from './settings';
+import { applySettingsUpdate, getDeepgramKey, getPublicSettings, setOnboardingCompleted } from './settings';
 import * as sttWarm from './stt-warm';
+import { showReadyBalloon } from './tray';
 import { synthesize } from './tts-deepgram';
 import { validateKeys, validateKeyValue } from './validate-keys';
-import { showSettings } from './windows';
+import { closeWizard, showSettings } from './windows';
 
 const TTS_PREVIEW_TEXT = 'Hello! This is how I sound when reading your corrected sentences.';
+
+// Wizard step 4 ("thử phím tắt"): while ON, every hotkey fire is routed to the wizard
+// window (see src/main/index.ts's onToggle) instead of toggling the voice session.
+// Cleared from three places so it can never leak ON after the wizard closes — the
+// wizard renderer's own unmount (StepHotkey), the WizardComplete handler below, and
+// windows.ts's wizard-window 'closed' listener (covers the window being torn down
+// without the renderer getting a chance to run its own cleanup).
+let hotkeyTestMode = false;
+
+export function isHotkeyTestMode(): boolean {
+  return hotkeyTestMode;
+}
+
+export function setHotkeyTestMode(on: boolean): void {
+  hotkeyTestMode = on;
+}
 
 /**
  * Every ipcMain registration lives here so the IPC surface is auditable in one place.
@@ -82,5 +99,17 @@ export function registerIpcHandlers(): void {
     if (!AURA2_VOICE_IDS.has(req.voice)) throw new Error('Giọng đọc không hợp lệ');
     const wav = await synthesize(key, TTS_PREVIEW_TEXT, req.voice);
     return wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength);
+  });
+
+  // --- wizard ------------------------------------------------------------
+  ipcMain.handle(IPC.HotkeyTestMode, (_event, on: boolean) => {
+    setHotkeyTestMode(on);
+  });
+
+  ipcMain.handle(IPC.WizardComplete, () => {
+    setHotkeyTestMode(false); // defensive — see windows.ts's 'closed' handler for the main guard
+    setOnboardingCompleted();
+    showReadyBalloon();
+    closeWizard();
   });
 }

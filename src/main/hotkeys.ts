@@ -1,5 +1,6 @@
 import { globalShortcut } from 'electron';
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent } from 'uiohook-napi';
+import type { HotkeyFireVia } from '../shared/types';
 import log from './logger';
 
 const hlog = log.scope('hotkeys');
@@ -15,7 +16,7 @@ const hlog = log.scope('hotkeys');
 // cases where both fire.
 
 export interface HotkeyCallbacks {
-  onToggle: () => void;
+  onToggle: (via: HotkeyFireVia) => void;
   onCancel: () => void;
 }
 
@@ -241,7 +242,7 @@ function onHookKeydown(e: UiohookKeyboardEvent): void {
     if (!comboHeld) {
       comboHeld = true;
       hlog.info('fired via low-level hook');
-      callbacks?.onToggle();
+      callbacks?.onToggle('accelerator');
     }
     return;
   }
@@ -278,7 +279,7 @@ function onHookKeyup(e: UiohookKeyboardEvent): void {
     if (lastCleanTapAt && now - lastCleanTapAt <= TAP_WINDOW_MS) {
       lastCleanTapAt = 0;
       hlog.info('fired via double-Ctrl tap');
-      callbacks?.onToggle();
+      callbacks?.onToggle('double-ctrl');
     } else {
       lastCleanTapAt = now;
     }
@@ -320,7 +321,7 @@ export function applyHotkey(accelerator: string): { ok: boolean; reason?: string
   try {
     registered = globalShortcut.register(accelerator, () => {
       hlog.info('fired via RegisterHotKey');
-      callbacks?.onToggle();
+      callbacks?.onToggle('accelerator');
     });
   } catch {
     registered = false;

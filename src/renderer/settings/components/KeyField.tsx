@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { KeyKind } from '../../../shared/types';
 
-type ValidationStatus = 'idle' | 'checking' | 'ok' | 'bad';
+export type ValidationStatus = 'idle' | 'checking' | 'ok' | 'bad';
 
 const DEBOUNCE_MS = 600;
 
@@ -12,6 +12,8 @@ interface KeyFieldProps {
   kind: KeyKind;
   placeholder: string;
   hint?: React.ReactNode;
+  /** Wizard steps use this to gate "Tiếp tục" on the live validation status. */
+  onStatusChange?: (status: ValidationStatus) => void;
 }
 
 function StatusBadge({ status }: { status: ValidationStatus }): React.JSX.Element | null {
@@ -34,12 +36,17 @@ export function KeyField({
   kind,
   placeholder,
   hint,
+  onStatusChange,
 }: KeyFieldProps): React.JSX.Element {
   const [status, setStatus] = useState<ValidationStatus>('idle');
   const [reason, setReason] = useState<string | undefined>(undefined);
   // Bumped on every value change; a response only applies if it's still current —
   // guards against a slow earlier request resolving after a faster later one.
   const requestId = useRef(0);
+
+  useEffect(() => {
+    onStatusChange?.(status);
+  }, [status, onStatusChange]);
 
   useEffect(() => {
     // cancelled guards the unmount case (clearTimeout only stops requests that

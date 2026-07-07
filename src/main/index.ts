@@ -1,15 +1,23 @@
 import './bootstrap';
 import { app, dialog, session } from 'electron';
 import started from 'electron-squirrel-startup';
+import { IPC } from '../shared/ipc-channels';
 import { applyAutoLaunch } from './auto-launch';
 import { initHotkeys, unregisterAll } from './hotkeys';
-import { registerIpcHandlers } from './ipc';
+import { isHotkeyTestMode, registerIpcHandlers } from './ipc';
 import log, { initLogging } from './logger';
 import { voiceSession } from './session';
-import { getAppSettings, getPublicSettings } from './settings';
+import { getAppSettings, getPublicSettings, isOnboardingCompleted, migrateOnboardingFlag } from './settings';
 import * as sttWarm from './stt-warm';
 import { createTray } from './tray';
-import { getOverlayWindow, hideOverlay, showOverlay, showSettings } from './windows';
+import {
+  getOverlayWindow,
+  getWizardWindow,
+  hideOverlay,
+  showOverlay,
+  showSettings,
+  showWizard,
+} from './windows';
 
 // electron-squirrel-startup removes shortcuts on uninstall but leaves the
 // login item behind — clean it up ourselves before the quit below.
@@ -46,6 +54,10 @@ if (!app.requestSingleInstanceLock()) {
       `v${app.getVersion()} packaged=${app.isPackaged} argv=${JSON.stringify(process.argv.slice(1))} userData=${app.getPath('userData')}`,
     );
 
+    // Existing users (already have a Deepgram key from before this wizard existed) must
+    // never see it — run this before the onboarding gate check below.
+    migrateOnboardingFlag();
+
     // Mic permission for our own renderer (overlay) — deny everything else.
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
       callback(permission === 'media');
@@ -62,7 +74,16 @@ if (!app.requestSingleInstanceLock()) {
     // Pre-dial the STT socket so the very first dictation after boot is instant too.
     if (getPublicSettings().hasDeepgramKey) sttWarm.warmUp();
     const hotkeyResult = initHotkeys(settings.hotkey, {
-      onToggle: () => voiceSession.toggle(),
+      onToggle: (via) => {
+        // Wizard step 4 ("thử phím tắt"): borrow every fire to animate the wizard
+        // instead of toggling a real dictation session. isHotkeyTestMode() is only
+        // ever true while that step is mounted (see the b-trace in ipc.ts/windows.ts).
+        if (isHotkeyTestMode()) {
+          getWizardWindow()?.webContents.send(IPC.HotkeyFired, { via });
+          return;
+        }
+        voiceSession.toggle();
+      },
       onCancel: () => voiceSession.cancel(),
     });
     if (!hotkeyResult.ok) {
@@ -82,12 +103,19 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
-    // First run with missing config: open settings so onboarding starts immediately.
+    // First run: the 5-step wizard replaces the old "just open settings" prompt.
+    // Existing users are exempt via migrateOnboardingFlag() above.
     const pub = getPublicSettings();
     const providerNeedsSetup =
       (pub.correctionProvider === 'anthropic-api' && !pub.hasAnthropicKey) ||
       (pub.correctionProvider === 'openai-compatible' && !pub.openaiBaseUrl.trim());
-    if (!pub.hasDeepgramKey || providerNeedsSetup) {
+    if (!isOnboardingCompleted()) {
+      if (startHidden) {
+        log.scope('boot').info('started hidden (login item) — skipping first-run wizard');
+      } else {
+        showWizard();
+      }
+    } else if (!pub.hasDeepgramKey || providerNeedsSetup) {
       if (startHidden) {
         log.scope('boot').info('started hidden (login item) — skipping first-run settings prompt');
       } else {

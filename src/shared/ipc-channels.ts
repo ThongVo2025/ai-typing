@@ -18,6 +18,8 @@ export const IPC = {
   LogOpenFolder: 'log:open-folder',
   AppGetInfo: 'app:get-info',
   TtsPreview: 'tts:preview',
+  HotkeyTestMode: 'hotkey:test-mode',
+  WizardComplete: 'wizard:complete',
 
   // Main -> Renderer
   SessionState: 'session:state',
@@ -27,6 +29,7 @@ export const IPC = {
   TtsStop: 'tts:stop',
   MicStart: 'mic:start',
   MicStop: 'mic:stop',
+  HotkeyFired: 'hotkey:fired',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
