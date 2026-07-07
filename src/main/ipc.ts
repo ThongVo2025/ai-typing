@@ -6,6 +6,7 @@ import { applyHotkey } from './hotkeys';
 import { openLogFolder } from './learning-log';
 import { voiceSession } from './session';
 import { applySettingsUpdate, getPublicSettings } from './settings';
+import * as sttWarm from './stt-warm';
 import { validateKeys } from './validate-keys';
 
 /**
@@ -35,6 +36,11 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.SettingsSet, (_event, update: SettingsUpdate) => {
     applySettingsUpdate(update);
     if (update.autoLaunch !== undefined) applyAutoLaunch(update.autoLaunch);
+    if (update.deepgramKey) {
+      // New key saved — any warm/dialing socket was authorized under the OLD key.
+      sttWarm.invalidate();
+      sttWarm.warmUp();
+    }
   });
 
   ipcMain.handle(IPC.KeysValidate, () => validateKeys());

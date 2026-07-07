@@ -7,10 +7,34 @@ export interface SttCallbacks {
   onError: (error: Error) => void;
 }
 
-type V1Socket = Awaited<ReturnType<DeepgramClient['listen']['v1']['connect']>>;
+export type V1Socket = Awaited<ReturnType<DeepgramClient['listen']['v1']['connect']>>;
 
 const FINALIZE_TIMEOUT_MS = 2000;
 const CONNECT_TIMEOUT_MS = 8000;
+
+/**
+ * The exact connect args used for every live-STT socket, cold or warm — shared with
+ * src/main/stt-warm.ts so the two dial paths can never drift apart. Audio format is fixed
+ * by contract with the renderer worklet: linear16, 16 kHz, mono.
+ *
+ * NOTE: unlike REST calls, the live WS does not use the client's auth provider — the
+ * Authorization header must be passed explicitly in the connect args.
+ */
+export function sttConnectArgs(apiKey: string) {
+  return {
+    model: 'nova-3',
+    language: 'en',
+    encoding: 'linear16',
+    sample_rate: 16000,
+    channels: 1,
+    interim_results: 'true',
+    punctuate: 'true',
+    smart_format: 'true',
+    Authorization: `Token ${apiKey}`,
+    reconnectAttempts: 0,
+    connectionTimeoutInSeconds: 8,
+  };
+}
 
 /**
  * Belt-and-braces on top of the SDK's own `connectionTimeoutInSeconds`: if the
@@ -40,11 +64,7 @@ async function waitForOpenOrTimeout(socket: V1Socket): Promise<void> {
 }
 
 /**
- * One live-STT session over Deepgram's nova-3 WebSocket. Audio format is fixed
- * by contract with the renderer worklet: linear16, 16 kHz, mono.
- *
- * NOTE: unlike REST calls, the live WS does not use the client's auth provider —
- * the Authorization header must be passed explicitly in the connect args.
+ * One live-STT session over Deepgram's nova-3 WebSocket.
  */
 export class SttSession {
   private finals: string[] = [];
@@ -56,22 +76,14 @@ export class SttSession {
     private readonly callbacks: SttCallbacks,
   ) {}
 
-  static async start(apiKey: string, callbacks: SttCallbacks): Promise<SttSession> {
-    const client = new DeepgramClient({ apiKey });
-    const socket = await client.listen.v1.connect({
-      model: 'nova-3',
-      language: 'en',
-      encoding: 'linear16',
-      sample_rate: 16000,
-      channels: 1,
-      interim_results: 'true',
-      punctuate: 'true',
-      smart_format: 'true',
-      Authorization: `Token ${apiKey}`,
-      reconnectAttempts: 0,
-      connectionTimeoutInSeconds: 8,
-    });
-
+  /**
+   * Wrap an ALREADY-OPEN socket (e.g. handed over by the warm keeper in stt-warm.ts) and
+   * wire up message/error/close handling exactly as a fresh dial would. The SDK's
+   * `socket.on(event, cb)` REPLACES the stored handler per event (assignment semantics,
+   * not addEventListener-style accumulation), so calling this on a socket that already has
+   * handlers registered safely transfers ownership rather than stacking listeners.
+   */
+  static fromSocket(socket: V1Socket, callbacks: SttCallbacks): SttSession {
     const session = new SttSession(socket, callbacks);
 
     socket.on('message', (message) => session.handleMessage(message));
@@ -85,9 +97,16 @@ export class SttSession {
       }
     });
 
+    return session;
+  }
+
+  static async start(apiKey: string, callbacks: SttCallbacks): Promise<SttSession> {
+    const client = new DeepgramClient({ apiKey });
+    const socket = await client.listen.v1.connect(sttConnectArgs(apiKey));
+
     socket.connect();
     await waitForOpenOrTimeout(socket);
-    return session;
+    return SttSession.fromSocket(socket, callbacks);
   }
 
   private handleMessage(message: { type?: string }): void {

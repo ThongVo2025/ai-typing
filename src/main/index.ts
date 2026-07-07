@@ -7,6 +7,7 @@ import { registerIpcHandlers } from './ipc';
 import log, { initLogging } from './logger';
 import { voiceSession } from './session';
 import { getAppSettings, getPublicSettings } from './settings';
+import * as sttWarm from './stt-warm';
 import { createTray } from './tray';
 import { getOverlayWindow, hideOverlay, showOverlay, showSettings } from './windows';
 
@@ -58,6 +59,8 @@ if (!app.requestSingleInstanceLock()) {
     const settings = getAppSettings();
     // Idempotent — keeps the Run entry in sync on every boot (incl. --squirrel-firstrun).
     applyAutoLaunch(settings.autoLaunch);
+    // Pre-dial the STT socket so the very first dictation after boot is instant too.
+    if (getPublicSettings().hasDeepgramKey) sttWarm.warmUp();
     const hotkeyResult = initHotkeys(settings.hotkey, {
       onToggle: () => voiceSession.toggle(),
       onCancel: () => voiceSession.cancel(),
@@ -101,6 +104,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('will-quit', () => {
     unregisterAll();
+    sttWarm.invalidate();
   });
 
   // Tray app: keep running when all windows are closed.

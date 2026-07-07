@@ -10,6 +10,7 @@ import log from './logger';
 import { correctTranscriptViaOpenAI } from './openai-processor';
 import { getAnthropicKey, getAppSettings, getDeepgramKey, getOpenaiKey } from './settings';
 import { SttSession, type SttCallbacks } from './stt-deepgram';
+import * as sttWarm from './stt-warm';
 import { synthesize } from './tts-deepgram';
 import { getOverlayWindow, hideOverlay, showOverlay } from './windows';
 
@@ -64,6 +65,7 @@ class VoiceSession {
     this.send(IPC.TtsStop);
     this.setState('error', 'Phiên bị treo — đã tự hủy');
     this.scheduleIdle(this.generation, ERROR_OVERLAY_MS);
+    sttWarm.warmUp(); // end-of-session (forced) — re-warm for the next dictation
   }
 
   /** Hotkey pressed: start when idle, stop-and-process when recording, feedback while busy. */
@@ -100,6 +102,7 @@ class VoiceSession {
     this.send(IPC.TtsStop);
     this.setState('idle');
     hideOverlay();
+    sttWarm.warmUp(); // end-of-session (cancel) — re-warm for the next dictation
   }
 
   onAudioChunk(chunk: ArrayBuffer): void {
@@ -170,7 +173,12 @@ class VoiceSession {
     };
 
     try {
-      const stt = await SttSession.start(deepgramKey, callbacks);
+      // Try the warm socket first — it's a synchronous handoff, so the `gen` guard below
+      // still protects the cold path's await without needing a second check here.
+      const warmSocket = sttWarm.acquire();
+      const stt = warmSocket
+        ? SttSession.fromSocket(warmSocket, callbacks)
+        : await SttSession.start(deepgramKey, callbacks);
       if (gen !== this.generation) {
         stt.abort();
         return;
@@ -313,6 +321,7 @@ class VoiceSession {
 
     this.setState('idle');
     this.scheduleHide(gen, settings.toastDurationMs + 500);
+    sttWarm.warmUp(); // end-of-session (success) — re-warm for the next dictation
   }
 
   private fail(gen: number, message: string): void {
@@ -321,6 +330,7 @@ class VoiceSession {
     this.send(IPC.MicStop); // no-op if the mic isn't running
     this.setState('error', message);
     this.scheduleIdle(this.generation, ERROR_OVERLAY_MS);
+    sttWarm.warmUp(); // end-of-session (failure) — re-warm for the next dictation
   }
 
   private scheduleIdle(gen: number, ms: number): void {
