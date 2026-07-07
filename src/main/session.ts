@@ -22,6 +22,7 @@ const TOGGLE_DEBOUNCE_MS = 350;
 const MAX_PENDING_CHUNKS = 150;
 /** A forgotten open mic is a privacy and cost hazard — auto-cancel long recordings. */
 const RECORDING_MAX_MS = 90_000;
+const WATCHDOG_TICK_MS = 5_000;
 
 class VoiceSession {
   private state: SessionStateName = 'idle';
@@ -34,6 +35,36 @@ class VoiceSession {
   /** Mic starts before the Deepgram socket is open — frames wait here, so no words are lost. */
   private pendingChunks: ArrayBuffer[] = [];
   private recordingLimitTimer: NodeJS.Timeout | null = null;
+  /** Timestamp of the last setState() call — the watchdog measures time-in-state from this. */
+  private stateSince = Date.now();
+  /** A state stuck past its deadline means some async step hung — self-cancel rather than freeze the app. */
+  private static readonly STATE_DEADLINES_MS: Partial<Record<SessionStateName, number>> = {
+    connecting: 15_000,
+    finalizing: 12_000,
+    correcting: 150_000, // > claude-code's 90s CLI timeout, with margin
+    inserting: 15_000,
+    speaking: 45_000,
+    // recording covered by RECORDING_MAX_MS; idle/error exempt
+  };
+
+  constructor() {
+    setInterval(() => this.watchdogTick(), WATCHDOG_TICK_MS).unref();
+  }
+
+  private watchdogTick(): void {
+    const deadline = VoiceSession.STATE_DEADLINES_MS[this.state];
+    if (deadline === undefined || Date.now() - this.stateSince <= deadline) return;
+    slog.error(`watchdog: state '${this.state}' stuck for over ${deadline}ms — force-cancelling`);
+    this.generation++;
+    this.stt?.abort();
+    this.stt = null;
+    this.clearRecordingLimit();
+    this.pendingChunks = [];
+    this.send(IPC.MicStop);
+    this.send(IPC.TtsStop);
+    this.setState('error', 'Phiên bị treo — đã tự hủy');
+    this.scheduleIdle(this.generation, ERROR_OVERLAY_MS);
+  }
 
   /** Hotkey pressed: start when idle, stop-and-process when recording, feedback while busy. */
   toggle(): void {
@@ -60,11 +91,13 @@ class VoiceSession {
   cancel(): void {
     if (this.state === 'idle') return;
     this.generation++;
+    this.clearHideTimer();
     this.clearRecordingLimit();
     this.stt?.abort();
     this.stt = null;
     this.pendingChunks = [];
     this.send(IPC.MicStop);
+    this.send(IPC.TtsStop);
     this.setState('idle');
     hideOverlay();
   }
@@ -276,9 +309,10 @@ class VoiceSession {
 
   private fail(gen: number, message: string): void {
     if (gen !== this.generation) return;
+    this.generation++; // a second fail() with the old gen becomes a no-op
     this.send(IPC.MicStop); // no-op if the mic isn't running
     this.setState('error', message);
-    this.scheduleIdle(gen, ERROR_OVERLAY_MS);
+    this.scheduleIdle(this.generation, ERROR_OVERLAY_MS);
   }
 
   private scheduleIdle(gen: number, ms: number): void {
@@ -315,6 +349,7 @@ class VoiceSession {
   private setState(state: SessionStateName, message?: string): void {
     slog.info(`state -> ${state}${message ? ` (${message})` : ''}`);
     this.state = state;
+    this.stateSince = Date.now();
     // Esc is a global shortcut only while a session is in flight.
     setEscapeActive(state !== 'idle' && state !== 'error');
     this.send(IPC.SessionState, { state, message });

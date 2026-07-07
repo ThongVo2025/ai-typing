@@ -7,7 +7,7 @@ let cachedKey: string | null = null;
 
 function getClient(apiKey: string): Anthropic {
   if (!cachedClient || cachedKey !== apiKey) {
-    cachedClient = new Anthropic({ apiKey });
+    cachedClient = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 });
     cachedKey = apiKey;
   }
   return cachedClient;

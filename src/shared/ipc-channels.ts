@@ -18,6 +18,7 @@ export const IPC = {
   SttInterim: 'stt:interim',
   ResultToast: 'result:toast',
   TtsPlay: 'tts:play',
+  TtsStop: 'tts:stop',
   MicStart: 'mic:start',
   MicStop: 'mic:stop',
 } as const;

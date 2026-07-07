@@ -10,6 +10,34 @@ export interface SttCallbacks {
 type V1Socket = Awaited<ReturnType<DeepgramClient['listen']['v1']['connect']>>;
 
 const FINALIZE_TIMEOUT_MS = 2000;
+const CONNECT_TIMEOUT_MS = 8000;
+
+/**
+ * Belt-and-braces on top of the SDK's own `connectionTimeoutInSeconds`: if the
+ * socket never opens, close it best-effort and reject instead of hanging the
+ * 'connecting' state forever. The timer is always cleared so a successful open
+ * doesn't leave a stray 8s timeout running for the rest of the session.
+ */
+async function waitForOpenOrTimeout(socket: V1Socket): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Deepgram không phản hồi sau 8 giây'));
+    }, CONNECT_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([socket.waitForOpen(), timeout]);
+  } catch (err) {
+    try {
+      socket.close();
+    } catch {
+      /* best-effort */
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * One live-STT session over Deepgram's nova-3 WebSocket. Audio format is fixed
@@ -41,6 +69,7 @@ export class SttSession {
       smart_format: 'true',
       Authorization: `Token ${apiKey}`,
       reconnectAttempts: 0,
+      connectionTimeoutInSeconds: 8,
     });
 
     const session = new SttSession(socket, callbacks);
@@ -57,7 +86,7 @@ export class SttSession {
     });
 
     socket.connect();
-    await socket.waitForOpen();
+    await waitForOpenOrTimeout(socket);
     return session;
   }
 

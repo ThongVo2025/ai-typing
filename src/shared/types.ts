@@ -130,6 +130,8 @@ export interface OverlayApi {
   onInterim(cb: (i: SttInterim) => void): () => void;
   onToast(cb: (t: ResultToast) => void): () => void;
   onTtsPlay(cb: (wav: ArrayBuffer) => void): () => void;
+  /** Stop any in-flight TTS playback (Esc / watchdog). */
+  onTtsStop(cb: () => void): () => void;
   onMicStart(cb: () => void): () => void;
   onMicStop(cb: () => void): () => void;
 }

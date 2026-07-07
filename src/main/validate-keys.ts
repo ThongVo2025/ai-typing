@@ -36,6 +36,7 @@ export async function validateKeys(): Promise<KeyValidationResult> {
     try {
       const res = await fetch('https://api.deepgram.com/v1/projects', {
         headers: { Authorization: `Token ${deepgramKey}` },
+        signal: AbortSignal.timeout(8_000),
       });
       if (res.ok) {
         result.deepgram = true;
@@ -54,7 +55,7 @@ export async function validateKeys(): Promise<KeyValidationResult> {
     }
   } else {
     try {
-      const client = new Anthropic({ apiKey: anthropicKey });
+      const client = new Anthropic({ apiKey: anthropicKey, timeout: 15_000 });
       await client.models.retrieve('claude-opus-4-8');
       result.anthropic = true;
     } catch (err) {

@@ -54,10 +54,18 @@ export function App(): React.JSX.Element {
       audio.onended = () => URL.revokeObjectURL(url);
       void audio.play().catch((err) => console.error('[tts] playback failed:', err));
     });
+    const offTtsStop = window.overlayApi.onTtsStop(() => {
+      if (ttsAudio.current) {
+        ttsAudio.current.pause();
+        URL.revokeObjectURL(ttsAudio.current.src);
+        ttsAudio.current = null;
+      }
+    });
     return () => {
       offMicStart();
       offMicStop();
       offTts();
+      offTtsStop();
     };
   }, []);
 

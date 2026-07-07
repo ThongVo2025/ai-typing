@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { CORRECTION_JSON_SYSTEM_PROMPT } from '../shared/schema';
 import type { CorrectionResult } from '../shared/types';
 import { isCorrectionResult } from './claude-processor';
@@ -13,6 +13,18 @@ interface ClaudeCliEnvelope {
 }
 
 /**
+ * `child.kill()` on Windows only kills the direct process — the `claude` CLI
+ * launcher spawns node children that survive it. Kill the whole tree instead.
+ */
+function killTree(child: ChildProcess): void {
+  if (process.platform === 'win32' && child.pid) {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+  } else {
+    child.kill('SIGKILL');
+  }
+}
+
+/**
  * Run the locally-installed Claude Code CLI in headless print mode. The prompt
  * goes through stdin (no shell, no quoting pitfalls); `claude` must be an .exe
  * on PATH (the standard Claude Code install).
@@ -23,7 +35,7 @@ function runClaude(args: string[], stdinText: string): Promise<string> {
     let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => {
-      child.kill();
+      killTree(child);
       reject(new Error('Claude Code không phản hồi (quá 90 giây).'));
     }, CLAUDE_TIMEOUT_MS);
 
@@ -106,7 +118,7 @@ export function checkClaudeCodeAvailable(): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn('claude', ['--version'], { windowsHide: true });
     const timer = setTimeout(() => {
-      child.kill();
+      killTree(child);
       resolve(false);
     }, 15_000);
     child.on('error', () => {

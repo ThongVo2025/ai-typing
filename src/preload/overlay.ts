@@ -17,6 +17,7 @@ const api: OverlayApi = {
   onInterim: (cb) => subscribe<SttInterim>(IPC.SttInterim, cb),
   onToast: (cb) => subscribe<ResultToast>(IPC.ResultToast, cb),
   onTtsPlay: (cb) => subscribe<ArrayBuffer>(IPC.TtsPlay, cb),
+  onTtsStop: (cb) => subscribe<void>(IPC.TtsStop, () => cb()),
   onMicStart: (cb) => subscribe<void>(IPC.MicStart, () => cb()),
   onMicStop: (cb) => subscribe<void>(IPC.MicStop, () => cb()),
 };
