@@ -6,15 +6,14 @@ import { correctTranscript } from './claude-processor';
 import { setEscapeActive } from './hotkeys';
 import { insertText } from './inserter';
 import { appendLogEntry } from './learning-log';
+import log from './logger';
 import { correctTranscriptViaOpenAI } from './openai-processor';
 import { getAnthropicKey, getAppSettings, getDeepgramKey, getOpenaiKey } from './settings';
 import { SttSession, type SttCallbacks } from './stt-deepgram';
 import { synthesize } from './tts-deepgram';
 import { getOverlayWindow, hideOverlay, showOverlay } from './windows';
 
-function ts(): string {
-  return new Date().toISOString().slice(11, 23);
-}
+const slog = log.scope('session');
 
 const ERROR_OVERLAY_MS = 3500;
 /** Two hotkey events closer than this are treated as one press (anxious double-tap). */
@@ -266,7 +265,7 @@ class VoiceSession {
           }
         }
       } catch (err) {
-        console.error('[tts] synthesis failed:', err);
+        slog.error('[tts] synthesis failed:', err);
       }
     }
     if (gen !== this.generation) return;
@@ -314,7 +313,7 @@ class VoiceSession {
   }
 
   private setState(state: SessionStateName, message?: string): void {
-    console.log(`[session] ${ts()} state -> ${state}${message ? ` (${message})` : ''}`);
+    slog.info(`state -> ${state}${message ? ` (${message})` : ''}`);
     this.state = state;
     // Esc is a global shortcut only while a session is in flight.
     setEscapeActive(state !== 'idle' && state !== 'error');
@@ -324,7 +323,7 @@ class VoiceSession {
   private send(channel: string, payload?: unknown): void {
     const win = getOverlayWindow();
     if (win.webContents.isLoading()) {
-      console.log(`[session] ${ts()} WARN overlay still loading, message may drop: ${channel}`);
+      slog.warn(`overlay still loading, message may drop: ${channel}`);
     }
     if (!win.isDestroyed()) win.webContents.send(channel, payload);
   }

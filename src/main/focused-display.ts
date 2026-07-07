@@ -3,6 +3,9 @@
 // on — on multi-monitor setups those often differ and the overlay "never shows".
 
 import type { Rectangle } from 'electron';
+import log from './logger';
+
+const fdlog = log.scope('focused-display');
 
 interface Win32Bindings {
   getForegroundWindow: () => unknown;
@@ -31,7 +34,7 @@ function loadBindings(): Win32Bindings | null {
     };
     return bindings;
   } catch (err) {
-    console.error('[focused-display] koffi bindings failed:', err);
+    fdlog.error('koffi bindings failed:', err);
     loadFailed = true;
     return null;
   }

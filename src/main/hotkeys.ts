@@ -1,5 +1,8 @@
 import { globalShortcut } from 'electron';
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent } from 'uiohook-napi';
+import log from './logger';
+
+const hlog = log.scope('hotkeys');
 
 // Dual hotkey mechanism:
 //  1. Electron globalShortcut (RegisterHotKey) — consumes the keystroke, but
@@ -127,7 +130,7 @@ function getAsyncKeyState(): AsyncKeyStateFn | null {
     const user32 = koffi.load('user32.dll');
     asyncKeyState = user32.func('int16 GetAsyncKeyState(int vKey)') as AsyncKeyStateFn;
   } catch (err) {
-    console.error('[hotkeys] GetAsyncKeyState unavailable, falling back to event flags:', err);
+    hlog.error('GetAsyncKeyState unavailable, falling back to event flags:', err);
     asyncKeyState = null;
   }
   return asyncKeyState;
@@ -237,7 +240,7 @@ function onHookKeydown(e: UiohookKeyboardEvent): void {
   if (matchesHotkey(e)) {
     if (!comboHeld) {
       comboHeld = true;
-      console.log(`[hotkey] ${new Date().toISOString().slice(11, 23)} fired via low-level hook`);
+      hlog.info('fired via low-level hook');
       callbacks?.onToggle();
     }
     return;
@@ -274,7 +277,7 @@ function onHookKeyup(e: UiohookKeyboardEvent): void {
     }
     if (lastCleanTapAt && now - lastCleanTapAt <= TAP_WINDOW_MS) {
       lastCleanTapAt = 0;
-      console.log(`[hotkey] ${new Date().toISOString().slice(11, 23)} fired via double-Ctrl tap`);
+      hlog.info('fired via double-Ctrl tap');
       callbacks?.onToggle();
     } else {
       lastCleanTapAt = now;
@@ -290,7 +293,7 @@ function ensureHookRunning(): boolean {
     uIOhook.start();
     hookRunning = true;
   } catch (err) {
-    console.error('[hotkeys] uiohook failed to start, falling back to globalShortcut only:', err);
+    hlog.error('uiohook failed to start, falling back to globalShortcut only:', err);
   }
   return hookRunning;
 }
@@ -316,7 +319,7 @@ export function applyHotkey(accelerator: string): { ok: boolean; reason?: string
   let registered = false;
   try {
     registered = globalShortcut.register(accelerator, () => {
-      console.log(`[hotkey] ${new Date().toISOString().slice(11, 23)} fired via RegisterHotKey`);
+      hlog.info('fired via RegisterHotKey');
       callbacks?.onToggle();
     });
   } catch {

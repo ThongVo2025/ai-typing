@@ -1,7 +1,8 @@
-import { app, session } from 'electron';
+import { app, dialog, session } from 'electron';
 import started from 'electron-squirrel-startup';
 import { initHotkeys, unregisterAll } from './hotkeys';
 import { registerIpcHandlers } from './ipc';
+import log, { initLogging } from './logger';
 import { voiceSession } from './session';
 import { getAppSettings, getPublicSettings } from './settings';
 import { createTray } from './tray';
@@ -17,11 +18,13 @@ if (started) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  initLogging();
+
   app.on('second-instance', () => {
     showSettings();
   });
 
-  app.whenReady().then(() => {
+  const onReady = (): void => {
     // Mic permission for our own renderer (overlay) — deny everything else.
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
       callback(permission === 'media');
@@ -57,6 +60,12 @@ if (!app.requestSingleInstanceLock()) {
     if (!pub.hasDeepgramKey || providerNeedsSetup) {
       showSettings();
     }
+  };
+
+  app.whenReady().then(onReady).catch((err) => {
+    log.error('[boot] failed', err);
+    dialog.showErrorBox('AI Typing — không khởi động được', String(err?.stack ?? err));
+    app.quit();
   });
 
   app.on('will-quit', () => {

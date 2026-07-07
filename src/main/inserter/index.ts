@@ -1,7 +1,10 @@
 import { clipboard } from 'electron';
 import type { InsertionStrategy } from '../../shared/types';
+import log from '../logger';
 import { sendCtrlVPowerShell } from './powershell';
 import { sendCtrlV } from './sendinput';
+
+const ilog = log.scope('inserter');
 
 const PASTE_SETTLE_MS = 80; // clipboard write -> paste
 const RESTORE_DELAY_MS = 300; // paste -> restore previous clipboard
@@ -30,7 +33,7 @@ export async function insertText(text: string, strategy: InsertionStrategy): Pro
       sendCtrlV();
       pasted = true;
     } catch (err) {
-      console.error('[inserter] SendInput failed, falling back to PowerShell:', err);
+      ilog.error('SendInput failed, falling back to PowerShell:', err);
     }
   }
   if (!pasted) {
@@ -38,7 +41,7 @@ export async function insertText(text: string, strategy: InsertionStrategy): Pro
       await sendCtrlVPowerShell();
       pasted = true;
     } catch (err) {
-      console.error('[inserter] PowerShell SendKeys failed:', err);
+      ilog.error('PowerShell SendKeys failed:', err);
     }
   }
 

@@ -1,6 +1,11 @@
 import { BrowserWindow, screen } from 'electron';
 import path from 'node:path';
 import { getForegroundWindowRect } from './focused-display';
+import log from './logger';
+
+const wlog = log.scope('windows');
+const overlayRendererLog = log.scope('overlay-renderer');
+const settingsRendererLog = log.scope('settings-renderer');
 
 let overlayWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
@@ -51,8 +56,17 @@ export function getOverlayWindow(): BrowserWindow {
     overlayWindow = null;
   });
   // Surface renderer console in the main log — vital for diagnosing "no beep/no UI" reports.
-  overlayWindow.webContents.on('console-message', (_e, _level, message) => {
-    console.log(`[overlay-console] ${message}`);
+  overlayWindow.webContents.on('console-message', (event) => {
+    switch (event.level) {
+      case 'warning':
+        overlayRendererLog.warn(event.message);
+        break;
+      case 'error':
+        overlayRendererLog.error(event.message);
+        break;
+      default:
+        overlayRendererLog.info(event.message);
+    }
   });
   loadRenderer(overlayWindow, 'overlay');
   return overlayWindow;
@@ -70,8 +84,8 @@ export function showOverlay(): void {
     ? screen.getDisplayMatching(focusedRect)
     : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const { x, y, width, height } = display.workArea;
-  console.log(
-    `[windows] showOverlay focusedRect=${JSON.stringify(focusedRect)} display=${JSON.stringify(display.workArea)} visibleBefore=${win.isVisible()}`,
+  wlog.info(
+    `showOverlay focusedRect=${JSON.stringify(focusedRect)} display=${JSON.stringify(display.workArea)} visibleBefore=${win.isVisible()}`,
   );
   win.setBounds({
     x: Math.round(x + (width - OVERLAY_WIDTH) / 2),
@@ -101,6 +115,19 @@ export function getSettingsWindow(): BrowserWindow {
   });
   settingsWindow.on('closed', () => {
     settingsWindow = null;
+  });
+  // Surface renderer console in the main log, same as the overlay window.
+  settingsWindow.webContents.on('console-message', (event) => {
+    switch (event.level) {
+      case 'warning':
+        settingsRendererLog.warn(event.message);
+        break;
+      case 'error':
+        settingsRendererLog.error(event.message);
+        break;
+      default:
+        settingsRendererLog.info(event.message);
+    }
   });
   loadRenderer(settingsWindow, 'settings');
   return settingsWindow;
