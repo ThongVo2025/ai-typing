@@ -122,7 +122,7 @@ let asyncKeyState: AsyncKeyStateFn | null | undefined; // undefined = not loaded
 function getAsyncKeyState(): AsyncKeyStateFn | null {
   if (asyncKeyState !== undefined) return asyncKeyState;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const koffi = require('koffi');
     const user32 = koffi.load('user32.dll');
     asyncKeyState = user32.func('int16 GetAsyncKeyState(int vKey)') as AsyncKeyStateFn;

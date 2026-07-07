@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import type { ForgeConfig } from '@electron-forge/shared-types';
 import { MakerSquirrel } from '@electron-forge/maker-squirrel';
 import { MakerZIP } from '@electron-forge/maker-zip';
@@ -11,9 +12,62 @@ import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
 
 // Modules kept external in vite.main.config.ts — the Vite plugin strips
-// node_modules from the package, so these must be copied back in by hand.
-// (bufferutil/utf-8-validate are optional ws deps and intentionally absent.)
-const EXTERNAL_MODULES = ['koffi', '@koromix/koffi-win32-x64', 'ws', 'uiohook-napi'];
+// node_modules from the package, so these (plus everything they require at
+// runtime) must be copied back in by hand. The closure below is resolved
+// automatically so a module's own dependency (e.g. uiohook-napi →
+// node-gyp-build) can never silently go missing from the package again.
+// (bufferutil/utf-8-validate are optional ws PEERS, intentionally absent —
+// peers are not walked, so they stay absent.)
+const EXTERNAL_SEEDS = ['koffi', 'ws', 'uiohook-napi'];
+
+interface ExternalDep {
+  name: string;
+  dir: string;
+}
+
+function readPkg(dir: string): {
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+} {
+  return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+}
+
+/**
+ * BFS over dependencies + installed optionalDependencies of the seed modules.
+ * Nested node_modules are checked first (correctness under version conflicts),
+ * then the hoisted root. Uninstalled optional deps (e.g. koffi's prebuilds for
+ * other platforms) are skipped; a missing SEED is a hard error.
+ */
+function resolveProductionClosure(rootDir: string, seeds: string[]): ExternalDep[] {
+  const found = new Map<string, ExternalDep>();
+  const queue: Array<{ name: string; fromDir: string }> = seeds.map((name) => ({
+    name,
+    fromDir: rootDir,
+  }));
+  while (queue.length > 0) {
+    const { name, fromDir } = queue.shift() as { name: string; fromDir: string };
+    if (found.has(name)) continue;
+    const segs = name.split('/'); // handles @scoped/names
+    const candidates = [
+      path.join(fromDir, 'node_modules', ...segs),
+      path.join(rootDir, 'node_modules', ...segs),
+    ];
+    const dir = candidates.find((c) => fs.existsSync(path.join(c, 'package.json')));
+    if (!dir) {
+      if (seeds.includes(name)) throw new Error(`[forge] external seed not installed: ${name}`);
+      continue; // uninstalled optionalDependency
+    }
+    found.set(name, { name, dir });
+    const pkg = readPkg(dir);
+    for (const dep of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+      queue.push({ name: dep, fromDir: dir });
+    }
+  }
+  return [...found.values()];
+}
+
+/** Runtime assets the Vite plugin's ignore filter would otherwise drop. */
+const RUNTIME_ASSETS = ['tray.png', 'tray@2x.png'];
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -26,10 +80,30 @@ const config: ForgeConfig = {
   },
   hooks: {
     packageAfterCopy: async (_config, buildPath) => {
-      for (const name of EXTERNAL_MODULES) {
-        const src = path.join(__dirname, 'node_modules', name);
-        const dest = path.join(buildPath, 'node_modules', name);
-        await fs.promises.cp(src, dest, { recursive: true });
+      const closure = resolveProductionClosure(__dirname, EXTERNAL_SEEDS);
+      console.log('[forge] external closure:', closure.map((d) => d.name).join(', '));
+      for (const { name, dir } of closure) {
+        await fs.promises.cp(dir, path.join(buildPath, 'node_modules', ...name.split('/')), {
+          recursive: true,
+        });
+      }
+      for (const asset of RUNTIME_ASSETS) {
+        const src = path.join(__dirname, 'assets', asset);
+        if (!fs.existsSync(src)) {
+          console.warn(`[forge] WARN runtime asset missing, skipped: assets/${asset}`);
+          continue;
+        }
+        await fs.promises.cp(src, path.join(buildPath, 'assets', asset));
+      }
+      // Sanity check: every copied module must resolve its declared deps from
+      // inside buildPath — this is exactly the check that catches a missing
+      // runtime dep like node-gyp-build before it ships as a broken installer.
+      for (const { name } of closure) {
+        const modDir = path.join(buildPath, 'node_modules', ...name.split('/'));
+        const req = createRequire(path.join(modDir, 'noop.js'));
+        for (const dep of Object.keys(readPkg(modDir).dependencies ?? {})) {
+          req.resolve(dep);
+        }
       }
     },
   },

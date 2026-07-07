@@ -16,7 +16,7 @@ function loadBindings(): Win32Bindings | null {
   if (bindings) return bindings;
   if (loadFailed) return null;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const koffi = require('koffi');
     koffi.struct('AITYPING_RECT', {
       left: 'int32',

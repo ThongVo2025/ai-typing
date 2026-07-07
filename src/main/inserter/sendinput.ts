@@ -16,7 +16,7 @@ function loadBindings(): KoffiBindings {
   if (bindings) return bindings;
   if (loadError) throw loadError;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const koffi = require('koffi');
 
     // Win32 INPUT struct (x64: 4 bytes type + 4 padding + 32-byte union = 40).
