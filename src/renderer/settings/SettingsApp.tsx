@@ -47,6 +47,7 @@ export function SettingsApp(): React.JSX.Element {
     await window.settingsApi.setSettings({
       insertMode: settings.insertMode,
       ttsEnabled: settings.ttsEnabled,
+      autoLaunch: settings.autoLaunch,
       ttsVoice: settings.ttsVoice,
       insertionStrategy: settings.insertionStrategy,
       correctionProvider: settings.correctionProvider,
@@ -261,6 +262,22 @@ export function SettingsApp(): React.JSX.Element {
           <label htmlFor="tts" style={{ marginBottom: 0 }}>
             Đọc lại câu tiếng Anh đã sửa (luyện nghe)
           </label>
+        </div>
+        <div className="field">
+          <div className="checkbox-row">
+            <input
+              id="autoLaunch"
+              type="checkbox"
+              checked={settings.autoLaunch}
+              onChange={(e) => update({ autoLaunch: e.target.checked })}
+            />
+            <label htmlFor="autoLaunch" style={{ marginBottom: 0 }}>
+              Tự khởi động cùng Windows
+            </label>
+          </div>
+          <div className="hint">
+            Chạy ẩn dưới khay hệ thống khi đăng nhập — bấm phím tắt là dùng được ngay.
+          </div>
         </div>
         <div className="field">
           <label>Thời gian hiện thông báo lỗi</label>

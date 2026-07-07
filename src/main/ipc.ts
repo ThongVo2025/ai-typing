@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { SettingsUpdate } from '../shared/types';
+import { applyAutoLaunch } from './auto-launch';
 import { applyHotkey } from './hotkeys';
 import { openLogFolder } from './learning-log';
 import { voiceSession } from './session';
@@ -33,6 +34,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.SettingsSet, (_event, update: SettingsUpdate) => {
     applySettingsUpdate(update);
+    if (update.autoLaunch !== undefined) applyAutoLaunch(update.autoLaunch);
   });
 
   ipcMain.handle(IPC.KeysValidate, () => validateKeys());

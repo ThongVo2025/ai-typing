@@ -14,6 +14,7 @@ export interface AppSettings {
   hotkey: string; // Electron accelerator, e.g. "Control+Alt+Space"
   insertMode: InsertMode;
   ttsEnabled: boolean;
+  autoLaunch: boolean;
   ttsVoice: string; // Deepgram Aura-2 voice id
   insertionStrategy: InsertionStrategy;
   correctionProvider: CorrectionProvider;
