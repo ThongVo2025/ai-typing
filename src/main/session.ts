@@ -256,6 +256,20 @@ class VoiceSession {
     if (gen !== this.generation) return;
     const claudeMs = Date.now() - claudeStart;
 
+    // Kick TTS synthesis off NOW so it overlaps insertion — it only needs the
+    // corrected text. Awaited after the toast/log; failures are best-effort.
+    let ttsPromise: Promise<Buffer> | null = null;
+    if (settings.ttsEnabled && correction.corrected_english) {
+      const dgKey = getDeepgramKey();
+      if (dgKey) {
+        ttsPromise = synthesize(dgKey, correction.corrected_english, settings.ttsVoice);
+        // Observe now so an early bail (cancel/error) can't cause an unhandledRejection.
+        // NOTE: .catch() here returns a NEW promise that we discard — the original
+        // ttsPromise is untouched and still rejects when awaited below.
+        ttsPromise.catch(() => {});
+      }
+    }
+
     const toInsert =
       settings.insertMode === 'corrected-english'
         ? correction.corrected_english
@@ -284,21 +298,15 @@ class VoiceSession {
     });
 
     // TTS is best-effort: failures must not block the loop.
-    if (settings.ttsEnabled && correction.corrected_english) {
+    if (ttsPromise && gen === this.generation) {
       this.setState('speaking');
       try {
-        const deepgramKey = getDeepgramKey();
-        if (deepgramKey) {
-          const wav = await synthesize(deepgramKey, correction.corrected_english, settings.ttsVoice);
-          if (gen === this.generation) {
-            this.send(
-              IPC.TtsPlay,
-              wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength),
-            );
-          }
+        const wav = await ttsPromise;
+        if (gen === this.generation) {
+          this.send(IPC.TtsPlay, wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
         }
       } catch (err) {
-        slog.error('[tts] synthesis failed:', err);
+        slog.warn('[tts] synthesis failed:', err); // keep existing scope/logger naming
       }
     }
     if (gen !== this.generation) return;
