@@ -196,6 +196,7 @@ class VoiceSession {
         this.send(IPC.MicStop);
         this.setState('error', 'Ghi âm quá 90 giây — đã tự dừng để bảo vệ mic');
         this.scheduleIdle(gen, ERROR_OVERLAY_MS);
+        sttWarm.warmUp(); // end-of-session (recording cap) — re-warm for the next dictation
       }, RECORDING_MAX_MS);
     } catch (err) {
       if (gen !== this.generation) return;
