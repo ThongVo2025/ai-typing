@@ -1,3 +1,5 @@
+@import '../tokens.css';
+
 * {
   margin: 0;
   padding: 0;
@@ -10,7 +12,7 @@ body,
   height: 100%;
   background: transparent;
   overflow: hidden;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font-ui);
   user-select: none;
 }
 
@@ -26,9 +28,9 @@ body,
 
 .card {
   width: 100%;
-  background: rgba(24, 24, 27, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
   padding: 10px 14px;
   color: #e4e4e7;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -44,26 +46,26 @@ body,
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #71717a;
+  background: var(--state-idle);
   flex-shrink: 0;
 }
 
 .dot.recording {
-  background: #ef4444;
+  background: var(--state-recording);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
 .dot.busy {
-  background: #f59e0b;
+  background: var(--state-busy);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
 .dot.speaking {
-  background: #3b82f6;
+  background: var(--state-speaking);
 }
 
 .dot.error {
-  background: #ef4444;
+  background: var(--state-recording);
 }
 
 @keyframes pulse {
@@ -80,7 +82,7 @@ body,
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #a1a1aa;
+  color: var(--text-muted);
   text-transform: uppercase;
 }
 
@@ -91,11 +93,11 @@ body,
   min-height: 22px;
   max-height: 66px;
   overflow: hidden;
-  color: #fafafa;
+  color: var(--text);
 }
 
 .transcript .interim {
-  color: #a1a1aa;
+  color: var(--text-muted);
 }
 
 .toast {
@@ -103,7 +105,7 @@ body,
   width: 100%;
   background: rgba(22, 78, 44, 0.95);
   border: 1px solid rgba(74, 222, 128, 0.35);
-  border-radius: 14px;
+  border-radius: var(--radius-l);
   padding: 10px 30px 10px 14px;
   color: #dcfce7;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);

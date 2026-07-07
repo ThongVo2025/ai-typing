@@ -5,6 +5,7 @@ import type {
   KeyValidationResult,
   PublicSettings,
 } from '../../shared/types';
+import iconUrl from '../assets/icon.png';
 
 type Validation = 'unknown' | 'checking' | 'ok' | 'bad';
 
@@ -92,7 +93,10 @@ export function SettingsApp(): React.JSX.Element {
 
   return (
     <div className="settings">
-      <h1>AI Typing — Cài đặt</h1>
+      <div className="header-row">
+        <img src={iconUrl} width={28} height={28} alt="" />
+        <h1>AI Typing — Cài đặt</h1>
+      </div>
       <div className="subtitle">
         Bấm <b>{settings.hotkey}</b> hoặc <b>gõ nhanh Ctrl 2 lần</b> trong bất kỳ app nào để bắt
         đầu nói.

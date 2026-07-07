@@ -104,7 +104,7 @@ export function App(): React.JSX.Element {
     session.state !== 'idle' && (finalText || interimText || session.state === 'recording');
 
   return (
-    <div className="overlay">
+    <div className="theme-dark overlay">
       {toast && (
         <div
           className={toast.insertFailed ? 'toast warn' : 'toast'}

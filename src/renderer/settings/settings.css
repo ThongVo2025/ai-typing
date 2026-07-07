@@ -1,3 +1,5 @@
+@import '../tokens.css';
+
 * {
   margin: 0;
   padding: 0;
@@ -5,9 +7,9 @@
 }
 
 body {
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  background: #fafafa;
-  color: #18181b;
+  font-family: var(--font-ui);
+  background: var(--surface);
+  color: var(--text);
   font-size: 14px;
 }
 
@@ -19,18 +21,24 @@ body {
 
 h1 {
   font-size: 20px;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-bottom: 4px;
 }
 
 .subtitle {
-  color: #71717a;
+  color: var(--text-muted);
   margin-bottom: 20px;
 }
 
 section {
-  background: #fff;
-  border: 1px solid #e4e4e7;
-  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
   padding: 16px;
   margin-bottom: 16px;
 }
@@ -51,14 +59,14 @@ section h2 {
 }
 
 .field .hint {
-  font-size: 12.5px;
-  color: #71717a;
+  font-size: 13px;
+  color: var(--text-muted);
   margin-top: 4px;
   line-height: 1.5;
 }
 
 .field .hint a {
-  color: #2563eb;
+  color: var(--c-accent);
 }
 
 input[type='text'],
@@ -67,9 +75,9 @@ select {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #d4d4d8;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   font-size: 14px;
-  background: #fff;
+  background: var(--surface-card);
 }
 
 input:focus,
@@ -90,9 +98,9 @@ select:focus {
 
 button {
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   border: 1px solid #d4d4d8;
-  background: #fff;
+  background: var(--surface-card);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -102,14 +110,19 @@ button:hover {
   background: #f4f4f5;
 }
 
+button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
 button.primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--c-accent);
+  border-color: var(--c-accent);
   color: #fff;
 }
 
 button.primary:hover {
-  background: #1d4ed8;
+  background: var(--c-accent-hover);
 }
 
 button:disabled {
@@ -153,14 +166,14 @@ button:disabled {
 
 .footer-note {
   font-size: 12.5px;
-  color: #71717a;
+  color: var(--text-muted);
   line-height: 1.6;
 }
 
 .save-bar {
   position: sticky;
   bottom: 0;
-  background: linear-gradient(transparent, #fafafa 30%);
+  background: linear-gradient(transparent, var(--surface) 30%);
   padding-top: 16px;
   display: flex;
   gap: 8px;
@@ -169,12 +182,12 @@ button:disabled {
 
 .save-status {
   font-size: 13px;
-  color: #16a34a;
+  color: var(--c-ok);
   font-weight: 600;
 }
 
 .error-text {
-  color: #dc2626;
+  color: var(--c-danger);
   font-size: 12.5px;
   margin-top: 4px;
 }

@@ -1,0 +1,21 @@
+:root {
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  --radius-s: 8px; --radius-m: 12px; --radius-l: 14px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
+  --c-accent: #2563eb; --c-accent-hover: #1d4ed8;
+  --c-ok: #16a34a; --c-warn: #d97706; --c-danger: #dc2626;
+  /* session-state colors (single source of truth — overlay dot/spinner + anywhere else) */
+  --state-recording: #ef4444; --state-busy: #f59e0b; --state-correcting: #8b5cf6;
+  --state-inserting: #22c55e; --state-speaking: #3b82f6; --state-idle: #71717a;
+  /* light surfaces (settings + wizard) */
+  --surface: #fafafa; --surface-card: #ffffff; --border: #e4e4e7;
+  --text: #18181b; --text-muted: #71717a; --text-subtle: #a1a1aa;
+}
+.theme-dark {
+  /* overlay: translucent dark card on transparent window */
+  --surface-card: rgba(24, 24, 27, 0.94); --border: rgba(255, 255, 255, 0.1);
+  --text: #fafafa; --text-muted: #a1a1aa; --text-subtle: #71717a;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
