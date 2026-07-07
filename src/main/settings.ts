@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hotkey: 'Control+Alt+Space',
   insertMode: 'corrected-english',
   ttsEnabled: true,
-  ttsVoice: 'aura-2-thalia-en',
+  ttsVoice: 'aura-2-odysseus-en',
   insertionStrategy: 'clipboard-paste',
   correctionProvider: 'claude-code',
   claudeCodeModel: 'haiku',
@@ -23,6 +23,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const store = new Store<StoreSchema>({ defaults: { ...DEFAULT_SETTINGS } });
+
+// One-time migration: the default TTS voice changed thalia → odysseus. Stores
+// that still carry the OLD default were never a deliberate user choice (the
+// settings UI has no voice picker yet), so move them to the new default.
+if (store.get('ttsVoice') === 'aura-2-thalia-en') {
+  store.set('ttsVoice', DEFAULT_SETTINGS.ttsVoice);
+}
 
 function encrypt(plain: string): string {
   if (!safeStorage.isEncryptionAvailable()) {
