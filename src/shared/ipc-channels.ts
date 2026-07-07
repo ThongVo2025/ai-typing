@@ -5,6 +5,9 @@ export const IPC = {
   OverlayReady: 'overlay:ready',
   ToastHover: 'overlay:toast-hover',
   ToastDismiss: 'overlay:toast-dismiss',
+  TtsEnded: 'tts:ended',
+  MicError: 'mic:error',
+  OpenSettings: 'window:open-settings',
 
   // Renderer -> Main (invoke/handle)
   SettingsGet: 'settings:get',

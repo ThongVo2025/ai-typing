@@ -8,6 +8,7 @@ import { voiceSession } from './session';
 import { applySettingsUpdate, getPublicSettings } from './settings';
 import * as sttWarm from './stt-warm';
 import { validateKeys } from './validate-keys';
+import { showSettings } from './windows';
 
 /**
  * Every ipcMain registration lives here so the IPC surface is auditable in one place.
@@ -28,6 +29,18 @@ export function registerIpcHandlers(): void {
 
   ipcMain.on(IPC.ToastDismiss, () => {
     voiceSession.onToastDismiss();
+  });
+
+  ipcMain.on(IPC.TtsEnded, () => {
+    voiceSession.onTtsEnded();
+  });
+
+  ipcMain.on(IPC.MicError, (_event, message: string) => {
+    voiceSession.onMicError(message);
+  });
+
+  ipcMain.on(IPC.OpenSettings, () => {
+    showSettings();
   });
 
   // --- settings --------------------------------------------------------

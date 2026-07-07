@@ -18,11 +18,14 @@ class PcmProcessor extends AudioWorkletProcessor {
       while (this.buffer.length >= this.samplesPerFrame) {
         const frame = this.buffer.splice(0, this.samplesPerFrame);
         const pcm = new Int16Array(frame.length);
+        let sumSq = 0;
         for (let i = 0; i < frame.length; i++) {
           const s = Math.max(-1, Math.min(1, frame[i]));
+          sumSq += s * s;
           pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
         }
-        this.port.postMessage(pcm.buffer, [pcm.buffer]);
+        const rms = Math.sqrt(sumSq / frame.length);
+        this.port.postMessage({ pcm: pcm.buffer, rms }, [pcm.buffer]);
       }
     }
     return true;
@@ -31,13 +34,21 @@ class PcmProcessor extends AudioWorkletProcessor {
 registerProcessor('pcm-processor', PcmProcessor);
 `;
 
+interface WorkletFrame {
+  pcm: ArrayBuffer;
+  rms: number;
+}
+
 export class AudioCapture {
   private context: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private workletNode: AudioWorkletNode | null = null;
   private workletUrl: string | null = null;
 
-  async start(onChunk: (chunk: ArrayBuffer) => void): Promise<void> {
+  async start(
+    onChunk: (chunk: ArrayBuffer) => void,
+    onLevel?: (rms: number) => void,
+  ): Promise<void> {
     if (this.context) return; // already running
 
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -58,7 +69,10 @@ export class AudioCapture {
 
     const source = this.context.createMediaStreamSource(this.stream);
     this.workletNode = new AudioWorkletNode(this.context, 'pcm-processor');
-    this.workletNode.port.onmessage = (e: MessageEvent<ArrayBuffer>) => onChunk(e.data);
+    this.workletNode.port.onmessage = (e: MessageEvent<WorkletFrame>) => {
+      onChunk(e.data.pcm);
+      onLevel?.(e.data.rms);
+    };
     source.connect(this.workletNode);
     // Worklet needs a destination to keep pulling; route to a muted gain node.
     const mute = this.context.createGain();

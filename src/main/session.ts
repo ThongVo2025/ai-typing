@@ -16,7 +16,7 @@ import { getOverlayWindow, hideOverlay, showOverlay } from './windows';
 
 const slog = log.scope('session');
 
-const ERROR_OVERLAY_MS = 3500;
+const ERROR_OVERLAY_MS = 6000; // time to read the error card and reach the "Mở Cài đặt" button
 /** Two hotkey events closer than this are treated as one press (anxious double-tap). */
 const TOGGLE_DEBOUNCE_MS = 350;
 /** Cap for audio buffered while the Deepgram socket is still connecting (~15s at 100ms/frame). */
@@ -24,6 +24,9 @@ const MAX_PENDING_CHUNKS = 150;
 /** A forgotten open mic is a privacy and cost hazard — auto-cancel long recordings. */
 const RECORDING_MAX_MS = 90_000;
 const WATCHDOG_TICK_MS = 5_000;
+/** Fallback if the renderer never reports TtsEnded (crashed tab, dropped IPC, ...); the 45s
+ *  speaking watchdog deadline is the outer belt behind this. */
+const TTS_PLAYBACK_TIMEOUT_MS = 30_000;
 
 class VoiceSession {
   private state: SessionStateName = 'idle';
@@ -38,6 +41,11 @@ class VoiceSession {
   private recordingLimitTimer: NodeJS.Timeout | null = null;
   /** Timestamp of the last setState() call — the watchdog measures time-in-state from this. */
   private stateSince = Date.now();
+  /** Set inside scheduleHide — lets onToastHover(false) resume the REMAINING time instead of a fixed grace window. */
+  private hideAt = 0;
+  /** Resolves the in-flight speaking-block wait (see waitForTtsPlayback), if one is pending. */
+  private ttsEndedResolve: (() => void) | null = null;
+  private ttsEndedTimer: NodeJS.Timeout | null = null;
   /** A state stuck past its deadline means some async step hung — self-cancel rather than freeze the app. */
   private static readonly STATE_DEADLINES_MS: Partial<Record<SessionStateName, number>> = {
     connecting: 15_000,
@@ -113,18 +121,30 @@ class VoiceSession {
     }
   }
 
-  /** Mouse over the toast pauses auto-hide; leaving gives a short grace period. */
+  /** Mouse over the toast pauses auto-hide; leaving resumes the REMAINING time (min 1.5s). */
   onToastHover(hovering: boolean): void {
     if (hovering) {
       this.clearHideTimer();
     } else if (this.state === 'idle') {
-      this.scheduleHide(this.generation, 4000);
+      this.scheduleHide(this.generation, Math.max(this.hideAt - Date.now(), 1500));
     }
   }
 
   onToastDismiss(): void {
     this.clearHideTimer();
     if (this.state === 'idle') hideOverlay();
+  }
+
+  /** Renderer reports TTS playback finished: natural end, playback error, or a TtsStop-triggered stop. */
+  onTtsEnded(): void {
+    this.resolveTtsPlayback();
+  }
+
+  /** Mic capture failed in the renderer (today it died silently in console.error). */
+  onMicError(message: string): void {
+    if (this.state === 'connecting' || this.state === 'recording') {
+      this.fail(this.generation, message);
+    }
   }
 
   private async start(): Promise<void> {
@@ -141,10 +161,10 @@ class VoiceSession {
       this.setState(
         'error',
         !deepgramKey
-          ? 'Chưa có Deepgram API key — mở Cài đặt từ khay hệ thống'
+          ? 'Chưa có Deepgram API key — mở Cài đặt'
           : provider === 'anthropic-api'
-            ? 'Chưa có Anthropic API key — mở Cài đặt từ khay hệ thống'
-            : 'Chưa cấu hình API tùy chỉnh — mở Cài đặt từ khay hệ thống',
+            ? 'Chưa có Anthropic API key — mở Cài đặt'
+            : 'Chưa cấu hình API tùy chỉnh — mở Cài đặt',
       );
       this.scheduleIdle(gen, ERROR_OVERLAY_MS);
       return;
@@ -313,6 +333,11 @@ class VoiceSession {
         const wav = await ttsPromise;
         if (gen === this.generation) {
           this.send(IPC.TtsPlay, wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength));
+          // Stay in 'speaking' — Esc must stay registered while audio actually plays —
+          // until the renderer reports playback finished (onTtsEnded), cancel() supersedes
+          // this generation (cancel's TtsStop round-trips back as a TtsEnded too, see
+          // App.tsx), or we time out. The 45s speaking watchdog is the outer belt for this.
+          await this.waitForTtsPlayback();
         }
       } catch (err) {
         slog.warn('[tts] synthesis failed:', err); // keep existing scope/logger naming
@@ -345,10 +370,34 @@ class VoiceSession {
 
   private scheduleHide(gen: number, ms: number): void {
     this.clearHideTimer();
+    this.hideAt = Date.now() + ms;
     this.hideTimer = setTimeout(() => {
       if (gen !== this.generation) return;
       hideOverlay();
     }, ms);
+  }
+
+  /**
+   * Awaits playback-finished for the speaking block: resolves on the renderer's TtsEnded
+   * (see onTtsEnded — natural end, playback error, or a TtsStop-triggered stop) or a 30s
+   * safety timeout if the renderer never answers.
+   */
+  private waitForTtsPlayback(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.ttsEndedResolve = resolve;
+      this.ttsEndedTimer = setTimeout(() => this.resolveTtsPlayback(), TTS_PLAYBACK_TIMEOUT_MS);
+    });
+  }
+
+  /** Resolves the in-flight waitForTtsPlayback(), if any. Safe to call with none pending. */
+  private resolveTtsPlayback(): void {
+    if (this.ttsEndedTimer) {
+      clearTimeout(this.ttsEndedTimer);
+      this.ttsEndedTimer = null;
+    }
+    const resolve = this.ttsEndedResolve;
+    this.ttsEndedResolve = null;
+    resolve?.();
   }
 
   private clearHideTimer(): void {

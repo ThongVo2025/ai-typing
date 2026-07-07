@@ -21,9 +21,9 @@ function loadRenderer(win: BrowserWindow, page: 'overlay' | 'settings'): void {
 }
 
 const OVERLAY_WIDTH = 480;
-// Tall enough for the status card + a toast with 3 errors; content is
-// bottom-anchored so unused space stays transparent.
-const OVERLAY_HEIGHT = 300;
+// Tall enough for the status card (incl. VU meter/spinner/error button) plus a
+// toast with 3 errors; content is bottom-anchored so unused space stays transparent.
+const OVERLAY_HEIGHT = 360;
 
 /**
  * The overlay must NEVER take keyboard focus away from the app the user is

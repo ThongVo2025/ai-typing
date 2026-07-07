@@ -36,6 +36,11 @@ body,
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
+/* Error card gets a distinct left accent (see App.tsx: data-state on .card). */
+.card[data-state='error'] {
+  border-left: 3px solid var(--c-danger);
+}
+
 .status-row {
   display: flex;
   align-items: center;
@@ -50,22 +55,42 @@ body,
   flex-shrink: 0;
 }
 
-.dot.recording {
+.card[data-state='recording'] .dot {
   background: var(--state-recording);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
-.dot.busy {
-  background: var(--state-busy);
-  animation: pulse 1.2s ease-in-out infinite;
+.card[data-state='inserting'] .dot {
+  background: var(--state-inserting);
 }
 
-.dot.speaking {
+.card[data-state='speaking'] .dot {
   background: var(--state-speaking);
 }
 
-.dot.error {
-  background: var(--state-recording);
+.card[data-state='error'] .dot {
+  background: var(--c-danger);
+}
+
+/* connecting/finalizing/correcting render this ring-spinner instead of a dot. */
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--state-busy);
+  flex-shrink: 0;
+  animation: spin 0.8s linear infinite;
+}
+
+.card[data-state='correcting'] .spinner {
+  border-top-color: var(--state-correcting);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes pulse {
@@ -86,6 +111,40 @@ body,
   text-transform: uppercase;
 }
 
+/* VU meter — 7 bars, driven by the smoothed worklet RMS level (see App.tsx). */
+.vu-meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+  margin-left: auto;
+}
+
+.vu-bar {
+  width: 3px;
+  min-height: 2px;
+  max-height: 16px;
+  background: var(--state-recording);
+  border-radius: 1px;
+  transition: height 80ms ease-out;
+}
+
+.settings-btn {
+  margin-top: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--c-accent);
+  border: none;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.settings-btn:hover {
+  background: var(--c-accent-hover);
+}
+
 .transcript {
   margin-top: 6px;
   font-size: 15px;
@@ -94,10 +153,23 @@ body,
   max-height: 66px;
   overflow: hidden;
   color: var(--text);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
 }
 
 .transcript .interim {
   color: var(--text-muted);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .toast {
@@ -109,6 +181,12 @@ body,
   padding: 10px 30px 10px 14px;
   color: #dcfce7;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: toast-in 160ms ease-out;
+  transition: opacity 180ms ease-in;
+}
+
+.toast.toast-leaving {
+  opacity: 0;
 }
 
 .toast-close {
@@ -134,10 +212,24 @@ body,
   color: #fef9c3;
 }
 
+.toast-sentence {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
 .toast-title {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
+  color: var(--text-muted);
   margin-bottom: 4px;
+}
+
+.toast-more {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 .toast-error {

@@ -126,6 +126,12 @@ export interface OverlayApi {
   toastHover(hovering: boolean): void;
   /** User clicked the toast close button. */
   toastDismiss(): void;
+  /** TTS playback finished — natural end, playback error, or after a TtsStop-triggered stop. */
+  ttsEnded(): void;
+  /** Mic capture failed to start/continue in the renderer; message is user-facing Vietnamese. */
+  micError(message: string): void;
+  /** User clicked "Mở Cài đặt" on the error card. */
+  openSettings(): void;
   onSessionState(cb: (s: SessionStatePayload) => void): () => void;
   onInterim(cb: (i: SttInterim) => void): () => void;
   onToast(cb: (t: ResultToast) => void): () => void;
