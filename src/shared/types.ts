@@ -105,6 +105,23 @@ export interface KeyValidationResult {
   errors: string[];
 }
 
+/** kind of key being validated as-typed (see KeyField) — never persisted, never echoed back. */
+export type KeyKind = 'deepgram' | 'anthropic';
+
+export interface KeyValueValidationRequest {
+  kind: KeyKind;
+  value: string;
+}
+
+export interface KeyValueValidationResult {
+  ok: boolean;
+  reason?: string;
+}
+
+export interface AppInfo {
+  version: string;
+}
+
 export interface LogEntry {
   ts: string;
   raw_transcript: string;
@@ -146,6 +163,11 @@ export interface SettingsApi {
   getSettings(): Promise<PublicSettings>;
   setSettings(update: SettingsUpdate): Promise<void>;
   validateKeys(): Promise<KeyValidationResult>;
+  /** Validate a key value as the user types it — never persisted, never echoed back. */
+  validateKeyValue(req: KeyValueValidationRequest): Promise<KeyValueValidationResult>;
   applyHotkey(accelerator: string): Promise<{ ok: boolean; reason?: string }>;
   openLogFolder(): Promise<void>;
+  getAppInfo(): Promise<AppInfo>;
+  /** Synthesize a short sample with the given voice id; returns a WAV ArrayBuffer. */
+  ttsPreview(req: { voice: string }): Promise<ArrayBuffer>;
 }

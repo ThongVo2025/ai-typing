@@ -13,8 +13,11 @@ export const IPC = {
   SettingsGet: 'settings:get',
   SettingsSet: 'settings:set',
   KeysValidate: 'keys:validate',
+  ValidateKeyValue: 'keys:validate-value',
   HotkeyApply: 'hotkey:apply',
   LogOpenFolder: 'log:open-folder',
+  AppGetInfo: 'app:get-info',
+  TtsPreview: 'tts:preview',
 
   // Main -> Renderer
   SessionState: 'session:state',

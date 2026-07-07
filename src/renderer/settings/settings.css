@@ -6,6 +6,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   font-family: var(--font-ui);
   background: var(--surface);
@@ -17,6 +21,7 @@ body {
   max-width: 620px;
   margin: 0 auto;
   padding: 24px 20px 48px;
+  scroll-behavior: smooth;
 }
 
 h1 {
@@ -32,7 +37,21 @@ h1 {
 
 .subtitle {
   color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.section-nav {
+  font-size: 13px;
   margin-bottom: 20px;
+}
+
+.section-nav a {
+  color: var(--c-accent);
+  text-decoration: none;
+}
+
+.section-nav a:hover {
+  text-decoration: underline;
 }
 
 section {
@@ -92,8 +111,30 @@ select:focus {
   align-items: center;
 }
 
-.row input {
+.row input,
+.row select {
   flex: 1;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-accent);
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+  background: none;
+}
+
+.link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
 }
 
 button {
@@ -168,6 +209,64 @@ button:disabled {
   font-size: 12.5px;
   color: var(--text-muted);
   line-height: 1.6;
+}
+
+.about-footer {
+  padding: 0 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-footer .about-version {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.about-footer a {
+  color: var(--c-accent);
+}
+
+/* --- HotkeyRecorder -------------------------------------------------- */
+
+.hotkey-recorder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: var(--radius-s);
+  background: var(--surface-card);
+  cursor: pointer;
+}
+
+.hotkey-recorder:focus-visible,
+.hotkey-recorder.recording {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+}
+
+.hotkey-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hotkey-hint-inline {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.hotkey-recorder-row {
+  margin-top: 6px;
 }
 
 .save-bar {

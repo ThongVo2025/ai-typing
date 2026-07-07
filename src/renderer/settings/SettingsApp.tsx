@@ -6,6 +6,11 @@ import type {
   PublicSettings,
 } from '../../shared/types';
 import iconUrl from '../assets/icon.png';
+import { AboutFooter } from './components/AboutFooter';
+import { HotkeyRecorder } from './components/HotkeyRecorder';
+import { KeyField } from './components/KeyField';
+import { MicPicker } from './components/MicPicker';
+import { VoicePicker } from './components/VoicePicker';
 
 type Validation = 'unknown' | 'checking' | 'ok' | 'bad';
 
@@ -21,7 +26,6 @@ export function SettingsApp(): React.JSX.Element {
   const [deepgramKey, setDeepgramKey] = useState('');
   const [anthropicKey, setAnthropicKey] = useState('');
   const [dgState, setDgState] = useState<Validation>('unknown');
-  const [antState, setAntState] = useState<Validation>('unknown');
   const [ccState, setCcState] = useState<Validation>('unknown');
   const [oaState, setOaState] = useState<Validation>('unknown');
   const [openaiKey, setOpenaiKey] = useState('');
@@ -45,6 +49,16 @@ export function SettingsApp(): React.JSX.Element {
   };
 
   const save = async () => {
+    // Apply the hotkey FIRST: if it fails to register, bail out before
+    // touching the store so a bad hotkey never leaves settings half-saved.
+    if (hotkey !== settings.hotkey) {
+      const res = await window.settingsApi.applyHotkey(hotkey);
+      if (!res.ok) {
+        setHotkeyError(res.reason ?? 'Không đăng ký được phím tắt này.');
+        return; // nothing persisted
+      }
+      setHotkeyError('');
+    }
     await window.settingsApi.setSettings({
       insertMode: settings.insertMode,
       ttsEnabled: settings.ttsEnabled,
@@ -56,20 +70,14 @@ export function SettingsApp(): React.JSX.Element {
       openaiBaseUrl: settings.openaiBaseUrl,
       openaiModel: settings.openaiModel,
       toastDurationMs: settings.toastDurationMs,
+      micDeviceId: settings.micDeviceId,
       ...(deepgramKey.trim() ? { deepgramKey: deepgramKey.trim() } : {}),
       ...(anthropicKey.trim() ? { anthropicKey: anthropicKey.trim() } : {}),
       ...(openaiKey.trim() ? { openaiKey: openaiKey.trim() } : {}),
     });
-    if (hotkey !== settings.hotkey) {
-      const res = await window.settingsApi.applyHotkey(hotkey);
-      if (!res.ok) {
-        setHotkeyError(res.reason ?? 'Không đăng ký được phím tắt này.');
-        return;
-      }
-      setHotkeyError('');
-    }
     const fresh = await window.settingsApi.getSettings();
     setSettings(fresh);
+    setHotkey(fresh.hotkey);
     setDeepgramKey('');
     setAnthropicKey('');
     setOpenaiKey('');
@@ -79,13 +87,11 @@ export function SettingsApp(): React.JSX.Element {
 
   const validate = async () => {
     setDgState('checking');
-    setAntState('checking');
     setCcState('checking');
     setOaState('checking');
     setValidateErrors([]);
     const res: KeyValidationResult = await window.settingsApi.validateKeys();
     setDgState(res.deepgram ? 'ok' : 'bad');
-    setAntState(res.anthropic ? 'ok' : 'bad');
     setCcState(res.claudeCode ? 'ok' : 'bad');
     setOaState(res.openai ? 'ok' : 'bad');
     setValidateErrors(res.errors);
@@ -101,30 +107,34 @@ export function SettingsApp(): React.JSX.Element {
         Bấm <b>{settings.hotkey}</b> hoặc <b>gõ nhanh Ctrl 2 lần</b> trong bất kỳ app nào để bắt
         đầu nói.
       </div>
+      <div className="section-nav">
+        <a href="#section-connect">Kết nối</a> · <a href="#section-behavior">Hành vi</a> ·{' '}
+        <a href="#section-usage">Cách dùng</a>
+      </div>
 
-      <section>
+      <section id="section-connect">
         <h2>1. API keys</h2>
-        <div className="field">
-          <label>
-            Deepgram API key (nhận dạng giọng nói + đọc câu) <Badge state={dgState} />
-          </label>
-          <input
-            type="password"
-            placeholder={settings.hasDeepgramKey ? '•••••••• (đã lưu — nhập để thay)' : 'Dán key vào đây'}
-            value={deepgramKey}
-            onChange={(e) => {
-              setDeepgramKey(e.target.value);
-              setSaved(false);
-            }}
-          />
-          <div className="hint">
-            Chưa có key? Đăng ký miễn phí (tặng $200 credit, không cần thẻ) tại{' '}
-            <a href="https://console.deepgram.com/signup" target="_blank" rel="noreferrer">
-              console.deepgram.com/signup
-            </a>{' '}
-            → vào <b>API Keys</b> → <b>Create a New API Key</b>.
-          </div>
-        </div>
+        <KeyField
+          kind="deepgram"
+          label="Deepgram API key (nhận dạng giọng nói + đọc câu)"
+          value={deepgramKey}
+          onChange={(v) => {
+            setDeepgramKey(v);
+            setSaved(false);
+          }}
+          placeholder={
+            settings.hasDeepgramKey ? '•••••••• (đã lưu — nhập để thay)' : 'Dán key vào đây'
+          }
+          hint={
+            <>
+              Chưa có key? Đăng ký miễn phí (tặng $200 credit, không cần thẻ) tại{' '}
+              <a href="https://console.deepgram.com/signup" target="_blank" rel="noreferrer">
+                console.deepgram.com/signup
+              </a>{' '}
+              → vào <b>API Keys</b> → <b>Create a New API Key</b>.
+            </>
+          }
+        />
         <div className="field">
           <label>Bộ sửa câu &amp; dịch</label>
           <select
@@ -203,33 +213,31 @@ export function SettingsApp(): React.JSX.Element {
           </div>
         )}
         {settings.correctionProvider === 'anthropic-api' && (
-          <div className="field">
-            <label>
-              Anthropic API key (sửa ngữ pháp + dịch) <Badge state={antState} />
-            </label>
-            <input
-              type="password"
-              placeholder={
-                settings.hasAnthropicKey ? '•••••••• (đã lưu — nhập để thay)' : 'Dán key vào đây'
-              }
-              value={anthropicKey}
-              onChange={(e) => {
-                setAnthropicKey(e.target.value);
-                setSaved(false);
-              }}
-            />
-            <div className="hint">
-              Đăng ký tại{' '}
-              <a href="https://console.anthropic.com/" target="_blank" rel="noreferrer">
-                console.anthropic.com
-              </a>{' '}
-              → <b>API Keys</b> → <b>Create Key</b>. Cần nạp tối thiểu $5 credit.
-            </div>
-          </div>
+          <KeyField
+            kind="anthropic"
+            label="Anthropic API key (sửa ngữ pháp + dịch)"
+            value={anthropicKey}
+            onChange={(v) => {
+              setAnthropicKey(v);
+              setSaved(false);
+            }}
+            placeholder={
+              settings.hasAnthropicKey ? '•••••••• (đã lưu — nhập để thay)' : 'Dán key vào đây'
+            }
+            hint={
+              <>
+                Đăng ký tại{' '}
+                <a href="https://console.anthropic.com/" target="_blank" rel="noreferrer">
+                  console.anthropic.com
+                </a>{' '}
+                → <b>API Keys</b> → <b>Create Key</b>. Cần nạp tối thiểu $5 credit.
+              </>
+            }
+          />
         )}
         <div className="row">
-          <button onClick={validate} disabled={dgState === 'checking'}>
-            Kiểm tra key đã lưu
+          <button type="button" className="link-button" onClick={validate} disabled={dgState === 'checking'}>
+            Kiểm tra các key đã lưu
           </button>
         </div>
         {validateErrors.length > 0 && (
@@ -241,7 +249,7 @@ export function SettingsApp(): React.JSX.Element {
         )}
       </section>
 
-      <section>
+      <section id="section-behavior">
         <h2>2. Hành vi</h2>
         <div className="field">
           <label>Nội dung chèn vào app</label>
@@ -283,6 +291,12 @@ export function SettingsApp(): React.JSX.Element {
             Chạy ẩn dưới khay hệ thống khi đăng nhập — bấm phím tắt là dùng được ngay.
           </div>
         </div>
+        <MicPicker value={settings.micDeviceId ?? ''} onChange={(v) => update({ micDeviceId: v })} />
+        <VoicePicker
+          value={settings.ttsVoice}
+          onChange={(v) => update({ ttsVoice: v })}
+          hasDeepgramKey={settings.hasDeepgramKey}
+        />
         <div className="field">
           <label>Thời gian hiện thông báo lỗi</label>
           <select
@@ -298,24 +312,14 @@ export function SettingsApp(): React.JSX.Element {
             Di chuột lên thông báo để giữ nó lại; bấm ✕ để đóng ngay.
           </div>
         </div>
-        <div className="field">
-          <label>Phím tắt</label>
-          <input
-            type="text"
-            value={hotkey}
-            onChange={(e) => {
-              setHotkey(e.target.value);
-              setSaved(false);
-            }}
-            placeholder="Control+Alt+Space"
-          />
-          <div className="hint">
-            Cú pháp Electron accelerator, ví dụ <code>Control+Alt+Space</code> hoặc <code>F8</code>.{' '}
-            <b>Mẹo: gõ nhanh Ctrl hai lần</b> cũng luôn kích hoạt được — dùng cách này khi bộ gõ
-            tiếng Việt (Unikey/EVKey) chặn tổ hợp phím trong lúc đang gõ.
-          </div>
-          {hotkeyError && <div className="error-text">{hotkeyError}</div>}
-        </div>
+        <HotkeyRecorder
+          value={hotkey}
+          onChange={(v) => {
+            setHotkey(v);
+            setSaved(false);
+          }}
+          error={hotkeyError}
+        />
         <div className="field">
           <label>Cách chèn text</label>
           <select
@@ -324,13 +328,18 @@ export function SettingsApp(): React.JSX.Element {
               update({ insertionStrategy: e.target.value as PublicSettings['insertionStrategy'] })
             }
           >
-            <option value="clipboard-paste">Nhanh (SendInput Ctrl+V) — khuyên dùng</option>
-            <option value="powershell">Tương thích (PowerShell SendKeys) — chậm hơn</option>
+            <option value="clipboard-paste">Nhanh (khuyên dùng)</option>
+            <option value="powershell">Tương thích — dùng nếu cách Nhanh không chèn được</option>
           </select>
+          <div className="hint">
+            <b>Nhanh</b> dùng SendInput (Ctrl+V) — hoạt động với hầu hết ứng dụng.{' '}
+            <b>Tương thích</b> dùng PowerShell SendKeys — chậm hơn, nhưng chèn được vào một số ứng
+            dụng đặc biệt mà cách Nhanh bỏ lỡ.
+          </div>
         </div>
       </section>
 
-      <section>
+      <section id="section-usage">
         <h2>Cách dùng</h2>
         <ol className="onboarding">
           <li>Đặt con trỏ vào ô nhập liệu (chat, email, tài liệu…).</li>
@@ -339,20 +348,9 @@ export function SettingsApp(): React.JSX.Element {
           </li>
           <li>App sửa câu rồi tự chèn vào chỗ bạn đang gõ; lỗi được lưu để ôn tập.</li>
         </ol>
-        <div className="footer-note" style={{ marginTop: 8 }}>
-          Lưu ý Windows: bật <b>Settings → Privacy &amp; security → Microphone → Let desktop apps
-          access your microphone</b>.{' '}
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              window.settingsApi.openLogFolder();
-            }}
-          >
-            Mở thư mục nhật ký học tập
-          </a>
-        </div>
       </section>
+
+      <AboutFooter />
 
       <div className="save-bar">
         <button className="primary" onClick={save}>

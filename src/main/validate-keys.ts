@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { KeyValidationResult } from '../shared/types';
+import type { KeyValueValidationRequest, KeyValueValidationResult, KeyValidationResult } from '../shared/types';
 import { checkClaudeCodeAvailable } from './claude-code-processor';
 import { checkOpenAiEndpoint } from './openai-processor';
 import { getAnthropicKey, getAppSettings, getDeepgramKey, getOpenaiKey } from './settings';
@@ -68,4 +68,42 @@ export async function validateKeys(): Promise<KeyValidationResult> {
   }
 
   return result;
+}
+
+/**
+ * Validate-as-typed for KeyField: checks the VALUE the user just typed, not
+ * anything persisted. The value flows renderer -> main only for this one
+ * request/response round trip — never written to the store, never echoed
+ * back to the renderer.
+ */
+export async function validateKeyValue(
+  req: KeyValueValidationRequest,
+): Promise<KeyValueValidationResult> {
+  const value = req.value.trim();
+  if (!value) return { ok: false, reason: 'Chưa nhập key.' };
+
+  if (req.kind === 'deepgram') {
+    try {
+      const res = await fetch('https://api.deepgram.com/v1/projects', {
+        headers: { Authorization: `Token ${value}` },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (res.ok) return { ok: true };
+      return { ok: false, reason: `Key bị từ chối (HTTP ${res.status}).` };
+    } catch (err) {
+      return { ok: false, reason: `Không gọi được API — ${(err as Error).message}` };
+    }
+  }
+
+  // anthropic — same probe as validateKeys(), but against the typed value.
+  try {
+    const client = new Anthropic({ apiKey: value, timeout: 15_000 });
+    await client.models.retrieve('claude-opus-4-8');
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) {
+      return { ok: false, reason: 'Key không hợp lệ.' };
+    }
+    return { ok: false, reason: `Lỗi khi kiểm tra — ${(err as Error).message}` };
+  }
 }
